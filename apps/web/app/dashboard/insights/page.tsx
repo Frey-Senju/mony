@@ -101,9 +101,8 @@ function InsightsContent() {
       if (rRes?.ok) setRadar(await rRes.json())
 
       const today = new Date()
-      const points: MonthDataPoint[] = []
-      await Promise.all(
-        Array.from({ length: 6 }, async (_, i) => {
+      const ordered = await Promise.all(
+        Array.from({ length: 6 }, async (_, i): Promise<MonthDataPoint | null> => {
           const d = new Date(today.getFullYear(), today.getMonth() - (5 - i), 1)
           const year = d.getFullYear()
           const month = d.getMonth() + 1
@@ -114,14 +113,15 @@ function InsightsContent() {
             )
             if (res.ok) {
               const data = await res.json()
-              points.push({ label: formatMonthLabel(year, month), expenses: Number(data.total_expenses) })
+              return { label: formatMonthLabel(year, month), expenses: Number(data.total_expenses) }
             }
           } catch {
             // skip
           }
+          return null
         })
       )
-      setChartData(points)
+      setChartData(ordered.filter((p): p is MonthDataPoint => p !== null))
       setChartLoading(false)
     }
 

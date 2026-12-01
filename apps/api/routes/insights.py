@@ -780,8 +780,8 @@ async def get_account_health(
     accounts = db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).all()
     of_accounts = sum(1 for a in accounts if (a.origin_metadata or {}).get("provider") == "pluggy")
     categories_count = db.query(Category).filter(Category.user_id == uid, Category.deleted_at.is_(None)).count()
-    budgets_count = db.query(Budget).filter(Budget.user_id == uid, Budget.deleted_at.is_(None)).count()
-    goals_count = db.query(Goal).filter(Goal.user_id == uid, Goal.deleted_at.is_(None)).count()
+    budgets_count = db.query(Budget).filter(Budget.user_id == uid, Budget.is_active.is_(True)).count()
+    goals_count = db.query(Goal).filter(Goal.user_id == uid, Goal.is_active.is_(True)).count()
     recurring_count = db.query(RecurringRule).filter(RecurringRule.user_id == uid).count()
     two_fa = bool(user and user.two_factor_enabled)
 

@@ -424,18 +424,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 pt-4 pb-2 no-print">
           <div className="max-w-7xl mx-auto glass-chrome rounded-2xl px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
             {/* Left: Mobile menu + Command Palette trigger */}
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="liquid-btn liquid-btn-glass lg:hidden p-2 rounded-xl"
+                className="liquid-btn liquid-btn-glass lg:hidden p-2 rounded-xl shrink-0"
                 aria-label="Abrir menu de navegação"
                 aria-expanded={mobileOpen}
               >
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
-              <Link href="/dashboard" className="lg:hidden">
-                <MonyLogo size="sm" showWordmark />
+              <Link href="/dashboard" className="lg:hidden shrink-0" aria-label="Ir para o Dashboard">
+                <span className="sm:hidden">
+                  <MonyLogo size="sm" showWordmark={false} />
+                </span>
+                <span className="hidden sm:inline-flex">
+                  <MonyLogo size="sm" showWordmark />
+                </span>
               </Link>
 
               <button
@@ -508,9 +513,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => openAI('chat')}
                 data-testid="open-ai-chat"
-                className="liquid-btn liquid-btn-primary inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-semibold"
+                className="liquid-btn liquid-btn-primary inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
               >
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Mony IA</span>
               </button>
             </div>

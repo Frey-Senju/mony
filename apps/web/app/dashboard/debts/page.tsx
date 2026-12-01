@@ -693,8 +693,8 @@ function DebtsContent() {
 
       {/* Add Debt Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleCreateDebt} className="glass-modal max-w-lg w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-[60] bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <form onSubmit={handleCreateDebt} className="glass-modal max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">Cadastrar Dívida / Financiamento</h2>
               <button type="button" onClick={() => setModalOpen(false)} aria-label="Fechar modal" className="p-1.5 rounded-lg text-slate-500">

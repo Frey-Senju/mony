@@ -54,7 +54,7 @@ def _clamp_day(year: int, month: int, day: int) -> date:
 
 @router.get("/calendar/projection")
 async def get_calendar_projection(
-    days: int = Query(default=90, ge=14, le=180),
+    days: int = Query(default=90, ge=1, le=180),
     year: Optional[int] = Query(default=None, ge=2000, le=2100),
     month: Optional[int] = Query(default=None, ge=1, le=12),
     user_id: str = Depends(get_current_user_from_header),
