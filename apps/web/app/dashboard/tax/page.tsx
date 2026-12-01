@@ -15,6 +15,7 @@ import {
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { useAuth } from '@/stores/auth/useAuth'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { SinacorNoteImporterModal } from '@/components/investments/SinacorNoteImporterModal'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -119,6 +120,7 @@ function TaxIrpfContent() {
   const [simIrrf, setSimIrrf] = useState('1.25')
   const [simResult, setSimResult] = useState<DarfResult | null>(null)
   const [simLoading, setSimLoading] = useState(false)
+  const [sinacorOpen, setSinacorOpen] = useState(false)
 
   const loadSummary = useCallback(async () => {
     if (!token) return
@@ -214,7 +216,15 @@ function TaxIrpfContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSinacorOpen(true)}
+              className="liquid-btn liquid-btn-glass px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Importar Nota SINACOR
+            </button>
             <select
               aria-label="Ano-calendário IRPF"
               value={year}
@@ -579,6 +589,13 @@ function TaxIrpfContent() {
           </section>
         </div>
       )}
+
+      <SinacorNoteImporterModal
+        open={sinacorOpen}
+        token={token}
+        onClose={() => setSinacorOpen(false)}
+        onImported={loadSummary}
+      />
     </div>
   )
 }

@@ -19,12 +19,41 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://mony-kappa.vercel.app'),
   title: {
     template: '%s | Mony',
-    default: 'Mony — Gestão Financeira Inteligente',
+    default: 'Mony — Gestão Financeira Inteligente, Carteira B3, Valuer & IRPF',
   },
   description:
-    'Dashboard financeiro inteligente com Mony IA, leitura de faturas e recibos por câmera, projeção de parcelas, contas recorrentes, budgets e visual Apple Liquid Glass.',
+    'Plataforma financeira completa com Open Finance, Mony IA por Voz e MCP, Valuer B3 (Bazin, Graham e Gordon), leitor de notas SINACOR, IRPF & DARF automático, Modo Casal e DRE PJ/MEI.',
+  keywords: [
+    'controle financeiro pessoal',
+    'open finance brasil',
+    'carteira b3 dividendos',
+    'preço teto bazin graham',
+    'calculadora darf ações b3',
+    'nota de corretagem sinacor',
+    'finanças para casal',
+    'dre mei pj',
+  ],
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    url: 'https://mony-kappa.vercel.app',
+    siteName: 'Mony',
+    title: 'Mony — Todas as suas finanças, investimentos B3 e IRPF com clareza absoluta',
+    description:
+      'Open Finance 100+ bancos, Valuer B3 (Bazin/Graham), leitor SINACOR + DARF 6015, Modo Casal, DRE PJ/MEI e Mony IA com Voz e MCP.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Mony — Finanças Pessoais, B3 Valuer & IRPF Automático',
+    description:
+      'Controle diário, previsão de 90 dias, Preço-Teto B3, leitor de notas SINACOR e Mony IA em visual Apple Liquid Glass.',
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,

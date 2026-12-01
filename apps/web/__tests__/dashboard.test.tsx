@@ -240,7 +240,9 @@ describe('Dashboard Components', () => {
       )
 
       const searchInput = screen.getByPlaceholderText(/Buscar por descrição/i)
-      await userEvent.type(searchInput, 'coffee')
+      await act(async () => {
+        await userEvent.type(searchInput, 'coffee')
+      })
 
       expect(onFilterChange).toHaveBeenCalledWith(
         expect.objectContaining({ search: 'coffee' })

@@ -34,6 +34,7 @@ from routes.goals import router as goals_router
 from routes.insights import router as insights_router
 from routes.integrations import router as integrations_router
 from routes.investments import router as investments_router
+from routes.b3_sinacor import router as b3_sinacor_router
 from routes.notifications import router as notifications_router
 from routes.open_finance import router as open_finance_router
 from routes.open_finance_pluggy import router as open_finance_pluggy_router
@@ -134,6 +135,7 @@ app.include_router(ai_router)
 app.include_router(recurring_router)
 app.include_router(notifications_router)
 app.include_router(investments_router)
+app.include_router(b3_sinacor_router)
 app.include_router(rules_router)
 app.include_router(cron_router)
 app.include_router(push_router)

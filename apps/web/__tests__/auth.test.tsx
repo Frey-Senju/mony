@@ -5,6 +5,7 @@
  * Tests form validation, error handling, API calls, token management.
  */
 
+import { act } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LoginForm } from '@/components/auth/LoginForm'
@@ -91,9 +92,11 @@ describe('LoginForm', () => {
     const passwordInput = screen.getByLabelText(/^password$/i)
     const submitButton = screen.getByRole('button', { name: /sign in/i })
 
-    await userEvent.type(emailInput, 'test@example.com')
-    await userEvent.type(passwordInput, 'TestPass123')
-    fireEvent.click(submitButton)
+    await act(async () => {
+      await userEvent.type(emailInput, 'test@example.com')
+      await userEvent.type(passwordInput, 'TestPass123')
+      fireEvent.click(submitButton)
+    })
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
@@ -141,9 +144,11 @@ describe('LoginForm', () => {
     const passwordInput = screen.getByLabelText(/^password$/i)
     const submitButton = screen.getByRole('button', { name: /sign in/i })
 
-    await userEvent.type(emailInput, 'test@example.com')
-    await userEvent.type(passwordInput, 'TestPass123')
-    fireEvent.click(submitButton)
+    await act(async () => {
+      await userEvent.type(emailInput, 'test@example.com')
+      await userEvent.type(passwordInput, 'TestPass123')
+      fireEvent.click(submitButton)
+    })
 
     expect(submitButton).toBeDisabled()
     expect(emailInput).toBeDisabled()
@@ -504,9 +509,11 @@ describe('Token Storage', () => {
     const passwordInput = screen.getByLabelText(/^password$/i)
     const submitButton = screen.getByRole('button', { name: /sign in/i })
 
-    await userEvent.type(emailInput, 'test@example.com')
-    await userEvent.type(passwordInput, 'TestPass123')
-    fireEvent.click(submitButton)
+    await act(async () => {
+      await userEvent.type(emailInput, 'test@example.com')
+      await userEvent.type(passwordInput, 'TestPass123')
+      fireEvent.click(submitButton)
+    })
 
     await waitFor(() => {
       const stored = localStorage.getItem('mony_tokens')

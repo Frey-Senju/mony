@@ -41,6 +41,7 @@ import {
   TaxReportPanel,
 } from '@/components/investments/InvestmentsProPanels'
 import { AssetDossierModal } from '@/components/valuer/AssetDossierModal'
+import { SinacorNoteImporterModal } from '@/components/investments/SinacorNoteImporterModal'
 import { verdictBadgeClasses, type ValuerAsset } from '@/components/valuer/ValuerTypes'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -431,6 +432,7 @@ function InvestmentsContent() {
   }
 
   const [assetSearch, setAssetSearch] = useState('')
+  const [sinacorOpen, setSinacorOpen] = useState(false)
   const [assetSort, setAssetSort] = useState<'value_desc' | 'gain_desc' | 'dy_desc' | 'weight_desc' | 'alpha_asc'>('value_desc')
   const [pendingDelete, setPendingDelete] = useState<{
     kind: 'asset' | 'trade' | 'dividend'
@@ -552,6 +554,14 @@ function InvestmentsContent() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               Atualizar B3
+            </button>
+            <button
+              type="button"
+              onClick={() => setSinacorOpen(true)}
+              className="liquid-btn liquid-btn-glass inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Nota SINACOR (PDF)
             </button>
             <button
               type="button"
@@ -1435,6 +1445,13 @@ function InvestmentsContent() {
         ticker={dossierTicker}
         token={token}
         onClose={() => setDossierTicker(null)}
+      />
+
+      <SinacorNoteImporterModal
+        open={sinacorOpen}
+        token={token}
+        onClose={() => setSinacorOpen(false)}
+        onImported={loadAll}
       />
     </div>
   )

@@ -54,8 +54,8 @@ export const useAuth = () => {
           },
         })
 
-        if (!response.ok) {
-          throw new Error('Failed to fetch user')
+        if (!response || !response.ok) {
+          return null
         }
 
         const user = (await response.json()) as User
