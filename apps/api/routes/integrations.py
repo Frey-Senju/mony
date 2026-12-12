@@ -331,13 +331,29 @@ async def create_api_key(
     db: Session = Depends(get_db),
 ):
     uid = parse_uuid(user_id, "user_id")
+    from routes.agent import FORBIDDEN_SCOPES, KNOWN_SCOPES
+
+    requested = list(dict.fromkeys(payload.scopes or []))
+    unknown = [scope for scope in requested if scope not in KNOWN_SCOPES]
+    forbidden = [scope for scope in requested if scope in FORBIDDEN_SCOPES]
+    if unknown or forbidden:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Escopos inválidos para API key: "
+                + ", ".join(unknown + forbidden)
+                + ". Escopos do agente: finance:read, digest:read, "
+                "transactions:propose, imports:propose (propose-only; "
+                "pagar/transferir/excluir nunca são escopos de agente)."
+            ),
+        )
     plaintext = f"mony_live_{secrets.token_urlsafe(24)}"
     row = ApiKey(
         user_id=uid,
         name=payload.name.strip(),
         key_prefix=plaintext[:18] + "...",
         key_hash=_hash_key(plaintext),
-        scopes=payload.scopes,
+        scopes=requested,
     )
     db.add(row)
     db.commit()

@@ -89,6 +89,7 @@ function IntegrationsHub() {
   // API Keys & MCP
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([])
   const [newKeyName, setNewKeyName] = useState('Claude / Cursor MCP')
+  const [newKeyPreset, setNewKeyPreset] = useState<'mcp' | 'agent'>('mcp')
   const [freshKey, setFreshKey] = useState<string | null>(null)
   const [mcpTestOutput, setMcpTestOutput] = useState<string | null>(null)
 
@@ -198,7 +199,13 @@ function IntegrationsHub() {
     const res = await fetch(`${API_URL}/integrations/api-keys`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newKeyName.trim(), scopes: ['read', 'write', 'mcp', 'calendar_ics'] }),
+      body: JSON.stringify({
+        name: newKeyName.trim(),
+        scopes:
+          newKeyPreset === 'agent'
+            ? ['finance:read', 'digest:read', 'transactions:propose', 'imports:propose']
+            : ['read', 'write', 'mcp', 'calendar_ics'],
+      }),
     })
     if (res.ok) {
       const data = await res.json()
@@ -490,10 +497,26 @@ function IntegrationsHub() {
                 className="liquid-input text-xs flex-1 min-w-[220px]"
                 required
               />
+              <select
+                value={newKeyPreset}
+                onChange={(e) => setNewKeyPreset(e.target.value as 'mcp' | 'agent')}
+                className="liquid-input text-xs"
+                aria-label="Tipo de chave"
+              >
+                <option value="mcp">MCP / leitura e escrita</option>
+                <option value="agent">Agente (propose-only)</option>
+              </select>
               <button type="submit" className="liquid-btn liquid-btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
                 <Plus className="w-4 h-4" />
                 Gerar Nova API Key
               </button>
+              {newKeyPreset === 'agent' && (
+                <p className="w-full text-[11px] text-slate-500">
+                  Escopos mínimos do agente: finance:read, digest:read, transactions:propose,
+                  imports:propose. O agente propõe lançamentos para sua aprovação — nunca lança,
+                  paga ou transfere direto.
+                </p>
+              )}
             </form>
 
             {freshKey && (

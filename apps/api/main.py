@@ -20,6 +20,7 @@ if _sentry_dsn:
         pass
 
 from routes.accounts import router as accounts_router
+from routes.agent import router as agent_router
 from routes.ai import router as ai_router
 from routes.ai_review import router as ai_review_router
 from routes.auth import router as auth_router
@@ -95,7 +96,7 @@ app.add_middleware(
     allow_origins=list(dict.fromkeys(_default_origins + _extra_origins)),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Webhook-Signature", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "X-Webhook-Signature", "X-Request-ID", "Idempotency-Key"],
 )
 
 
@@ -142,6 +143,7 @@ app.include_router(push_router)
 app.include_router(credit_cards_router)
 app.include_router(valuer_router)
 app.include_router(integrations_router)
+app.include_router(agent_router)
 app.include_router(workspaces_router)
 app.include_router(tax_router)
 

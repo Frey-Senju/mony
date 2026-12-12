@@ -511,6 +511,12 @@ class AuditLog(Base):
     entity_type = Column(String(50), nullable=False)
     entity_id = Column(PG_UUID(as_uuid=True))
     action = Column(String(50), nullable=False)
+    # Agent API (Fase 1): who acted — legacy rows default to "user".
+    actor_type = Column(String(16), nullable=False, default="user", server_default="user")
+    api_key_id = Column(
+        PG_UUID(as_uuid=True), ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key = Column(String(200), nullable=True)
     old_values = Column(JSON)
     new_values = Column(JSON)
     ip_address = Column(String(45))
@@ -1270,3 +1276,71 @@ class ExpenseReportItem(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     report = relationship("ExpenseReport", back_populates="items")
+
+
+class AgentOperation(Base):
+    """Idempotency ledger for agent API writes (Fase 1).
+
+    One row per (user_id, idempotency_key). A replay with the same payload
+    hash returns the stored result; the same key with a different payload
+    is a 409 conflict. Never stores credentials.
+    """
+
+    __tablename__ = "agent_operations"
+
+    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id = Column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    api_key_id = Column(
+        PG_UUID(as_uuid=True), ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key = Column(String(200), nullable=False)
+    operation = Column(String(80), nullable=False)
+    payload_hash = Column(String(64), nullable=False)
+    status = Column(String(24), nullable=False, default="completed")  # completed | failed
+    result = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_agent_operations_user_key"),
+        Index("idx_agent_operations_user_created", "user_id", "created_at"),
+    )
+
+    user = relationship("User")
+
+
+class AgentProposal(Base):
+    """A transaction proposed by the agent, awaiting explicit user approval.
+
+    Propose-only by design (Fase 1): creating a proposal NEVER creates a
+    Transaction, moves money, or pays anything. Approval happens in the
+    app/UI (future phase) or manually by the user.
+    """
+
+    __tablename__ = "agent_proposals"
+
+    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id = Column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    api_key_id = Column(
+        PG_UUID(as_uuid=True), ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    kind = Column(String(40), nullable=False, default="transaction")
+    status = Column(String(24), nullable=False, default="pending")  # pending | approved | rejected
+    payload = Column(JSON, nullable=False)
+    source = Column(String(60), nullable=True)  # e.g. gmail_invoice, ofx_import, manual
+    confidence = Column(Numeric(4, 2), nullable=True)
+    dedup_hash = Column(String(64), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("idx_agent_proposals_user_status", "user_id", "status"),
+        Index("idx_agent_proposals_user_dedup", "user_id", "dedup_hash"),
+    )
+
+    user = relationship("User")
