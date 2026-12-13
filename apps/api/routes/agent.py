@@ -1645,6 +1645,245 @@ async def agent_sheet_mirror(
 
 
 # ---------------------------------------------------------------------------
+# POST /agent/v1/open-finance/reconcile-apply — apply an approved
+# reconciliation of the Open Finance queue.
+#
+# The user reviews a reconciliation prepared by the agent (already-posted,
+# movement, genuinely new, estimate correction, ambiguous) and approves it
+# in chat; this endpoint executes exactly those per-item decisions with
+# category/statement-month overrides, audit and idempotency. Items not
+# listed stay pending. It never pays or moves money: approve only posts the
+# already-occurred bank transaction, reject only clears the queue row.
+# Authorization matches the sheet mirror (mirror:write or full preset).
+# ---------------------------------------------------------------------------
+
+
+class ReconcileItem(BaseModel):
+    pending_id: str = Field(min_length=1, max_length=64)
+    action: str = Field(pattern=r"^(approve|reject|correct_estimate)$")
+    reason: Optional[str] = Field(default=None, max_length=200)
+    # Overrides applied on approve (defaults come from the pending row).
+    category_name: Optional[str] = Field(default=None, max_length=100)
+    statement_month: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    description: Optional[str] = Field(default=None, max_length=255)
+    type: Optional[str] = Field(default=None, pattern=r"^(expense|income|transfer)$")
+    amount: Optional[Decimal] = Field(default=None, gt=0)
+    transaction_date: Optional[date] = None
+    # correct_estimate: identify the existing mirrored transaction to mark
+    # paid/confirmed instead of posting a duplicate.
+    match_description: Optional[str] = Field(default=None, max_length=255)
+    match_statement_month: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    match_amount: Optional[Decimal] = Field(default=None, gt=0)
+
+
+class ReconcileApplyRequest(BaseModel):
+    source: str = Field(default="of_reconciliation", max_length=60)
+    items: list[ReconcileItem] = Field(min_length=1, max_length=500)
+
+
+@router.post("/open-finance/reconcile-apply")
+async def agent_open_finance_reconcile_apply(
+    payload: ReconcileApplyRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    ids = [parse_uuid(item.pending_id, "pending_id") for item in payload.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=400, detail="pending_id duplicado no payload.")
+    rows = {
+        row.id: row
+        for row in db.query(OFPendingTransaction)
+        .filter(OFPendingTransaction.user_id == uid, OFPendingTransaction.id.in_(ids))
+        .all()
+    }
+    missing = [str(pid) for pid in ids if pid not in rows]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"Pendências não encontradas: {missing}")
+
+    report: dict[str, Any] = {
+        "source": payload.source,
+        "approved_created": 0,
+        "approved_already_present": 0,
+        "rejected": 0,
+        "estimates_corrected": 0,
+        "already_resolved": 0,
+        "results": [],
+    }
+    now = datetime.utcnow()
+
+    for item in payload.items:
+        pending = rows[parse_uuid(item.pending_id, "pending_id")]
+        if pending.status != "pending":
+            # Idempotent per item even under a fresh idempotency key.
+            report["already_resolved"] += 1
+            report["results"].append(
+                {"pending_id": str(pending.id), "action": item.action,
+                 "status": pending.status, "outcome": "already_resolved"}
+            )
+            continue
+
+        meta = dict(pending.origin_metadata or {})
+        meta["reconciliation"] = {
+            "source": payload.source, "action": item.action,
+            "reason": item.reason, "applied_at": now.isoformat() + "Z",
+            "actor_type": actor.actor_type,
+        }
+        pending.origin_metadata = meta
+        pending.reviewed_at = now
+
+        if item.action == "reject":
+            pending.status = "rejected"
+            report["rejected"] += 1
+            report["results"].append(
+                {"pending_id": str(pending.id), "action": item.action,
+                 "status": "rejected", "outcome": "rejected"}
+            )
+            continue
+
+        if item.action == "correct_estimate":
+            target_amount = item.match_amount or Decimal(str(pending.amount))
+            candidates = [
+                tx for tx in db.query(Transaction)
+                .filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None))
+                .all()
+                if Decimal(str(tx.amount)) == target_amount
+                and (item.match_statement_month is None
+                     or tx.statement_month == item.match_statement_month)
+                and (item.match_description is None
+                     or _normalize_text(tx.description) == _normalize_text(item.match_description))
+            ]
+            if len(candidates) != 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"correct_estimate sem match único para {pending.id}: "
+                        f"{len(candidates)} candidatos."
+                    ),
+                )
+            matched = candidates[0]
+            matched.is_reconciled = True
+            tags = [t for t in (matched.tags or []) if t != "previsto"]
+            if "paid" not in tags:
+                tags.append("paid")
+            matched.tags = tags
+            pending.status = "approved"
+            pending.approved_transaction_id = matched.id
+            report["estimates_corrected"] += 1
+            report["results"].append(
+                {"pending_id": str(pending.id), "action": item.action,
+                 "status": "approved", "outcome": "estimate_corrected",
+                 "transaction_id": str(matched.id)}
+            )
+            continue
+
+        # approve: post the already-occurred transaction with overrides.
+        dup = (
+            db.query(Transaction)
+            .filter(
+                Transaction.user_id == uid,
+                Transaction.deleted_at.is_(None),
+                (Transaction.dedup_hash == pending.dedup_hash)
+                | ((Transaction.external_id == pending.external_id) if pending.external_id else False),
+            )
+            .first()
+        )
+        if dup is not None:
+            pending.status = "approved"
+            pending.approved_transaction_id = dup.id
+            report["approved_already_present"] += 1
+            report["results"].append(
+                {"pending_id": str(pending.id), "action": item.action,
+                 "status": "approved", "outcome": "already_present",
+                 "transaction_id": str(dup.id)}
+            )
+            continue
+
+        tx_type = TransactionType(item.type) if item.type else pending.type
+        tx_amount = item.amount or Decimal(str(pending.amount))
+        tx = Transaction(
+            id=uuid4(),
+            user_id=uid,
+            account_id=pending.mony_account_id,
+            type=tx_type,
+            amount=tx_amount,
+            currency=pending.currency or "BRL",
+            description=(item.description or pending.description)[:255],
+            merchant_name=pending.merchant_name,
+            transaction_date=item.transaction_date or pending.transaction_date,
+            statement_month=item.statement_month or pending.statement_month,
+            payment_method=pending.payment_method,
+            installment_number=pending.installment_number,
+            installment_total=pending.installment_total,
+            is_reconciled=True,
+            source="open_finance",
+            external_id=pending.external_id,
+            dedup_hash=pending.dedup_hash,
+            user_edited=False,
+            tags=["open_finance", "reconciled", "paid"],
+            origin_metadata={**(pending.origin_metadata or {}),
+                             "reconciliation_source": payload.source},
+        )
+        db.add(tx)
+        db.flush()
+
+        acct = db.query(Account).filter(Account.id == pending.mony_account_id).first()
+        if acct is not None:
+            delta = tx_amount if tx_type == TransactionType.INCOME else -tx_amount
+            if tx_type == TransactionType.TRANSFER:
+                delta = Decimal("0")
+            acct.balance = Decimal(str(acct.balance or 0)) + delta
+
+        category = _resolve_category(
+            db, uid, item.category_name or pending.suggested_category_name or "Outros"
+        )
+        db.add(TransactionCategory(
+            transaction_id=tx.id, category_id=category.id, percentage=Decimal("100")
+        ))
+        pending.status = "approved"
+        pending.approved_transaction_id = tx.id
+        report["approved_created"] += 1
+        report["results"].append(
+            {"pending_id": str(pending.id), "action": item.action,
+             "status": "approved", "outcome": "created",
+             "transaction_id": str(tx.id)}
+        )
+
+    db.flush()
+    remaining = (
+        db.query(OFPendingTransaction)
+        .filter(OFPendingTransaction.user_id == uid,
+                OFPendingTransaction.status == "pending")
+        .all()
+    )
+    report["remaining_pending"] = [
+        {"id": str(r.id), "description": r.description, "amount": _money(r.amount),
+         "transaction_date": r.transaction_date.isoformat() if r.transaction_date else None}
+        for r in remaining
+    ]
+    _audit(db, actor, entity_type="open_finance", entity_id=None,
+           action="open_finance_reconcile_apply",
+           new_values={k: v for k, v in report.items() if k != "results"},
+           idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key,
+                      operation="open_finance_reconcile_apply",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
+# ---------------------------------------------------------------------------
 # POST /agent/v1/open-finance/sync — agent-triggered Pluggy sync
 #
 # Webhook/cron are the automatic paths, but when they silently stop the

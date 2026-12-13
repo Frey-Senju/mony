@@ -447,3 +447,83 @@ def test_agent_pending_pagination_returns_all_items_and_total_counts(client: Tes
     assert len(ids) == 5
     assert len(set(ids)) == 5
     assert client.get("/agent/v1/pending?limit=501", headers=agent).status_code == 422
+
+
+def test_agent_reconcile_apply_approved_reconciliation(client: TestClient, db_session):
+    headers = _auth(client, "agent_reconcile@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "Bradesco", "type": "checking", "balance": 1000})
+    assert acc.status_code == 201
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_reconcile@example.com").first()
+
+    estimate = Transaction(
+        id=uuid4(), user_id=user.id, account_id=account_id,
+        type=TransactionType.EXPENSE, amount=Decimal("64.90"),
+        description="APPLE ONE", transaction_date=date(2026, 12, 1),
+        statement_month="2026-12", is_reconciled=False, tags=["previsto"],
+    )
+    db_session.add(estimate)
+    pendings = {}
+    for name, amount, desc in [
+        ("new", "50.00", "GIASSI"), ("dup", "30.00", "JA LANCADO"),
+        ("move", "4575.00", "PAGTO FATURA"), ("est", "64.90", "APPLE.COM/BILL"),
+        ("hold", "292.97", "CALCARD"),
+    ]:
+        row = OFPendingTransaction(
+            id=uuid4(), user_id=user.id, linked_account_id=None,
+            mony_account_id=account_id, external_id=f"rec-{name}",
+            dedup_hash=f"rec-hash-{name}", type=TransactionType.EXPENSE,
+            amount=Decimal(amount), description=desc,
+            transaction_date=date(2026, 12, 8), status="pending",
+            suggested_category_name="Outros",
+        )
+        pendings[name] = row
+        db_session.add(row)
+    db_session.commit()
+
+    key = _make_key(client, headers, AGENT_SCOPES)
+    agent = {"Authorization": f"Bearer {key}", "Idempotency-Key": "rec-1"}
+    payload = {"source": "of_reconciliation_test", "items": [
+        {"pending_id": str(pendings["new"].id), "action": "approve",
+         "category_name": "Mercado/ Compras", "statement_month": "2027-01",
+         "description": "GIASSI SUPERMERCADOS"},
+        {"pending_id": str(pendings["dup"].id), "action": "reject", "reason": "ja_lancada"},
+        {"pending_id": str(pendings["move"].id), "action": "reject", "reason": "movimentacao"},
+        {"pending_id": str(pendings["est"].id), "action": "correct_estimate",
+         "match_description": "APPLE ONE", "match_statement_month": "2026-12",
+         "match_amount": 64.90},
+    ]}
+    r = client.post("/agent/v1/open-finance/reconcile-apply", headers=agent, json=payload)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["approved_created"] == 1
+    assert body["rejected"] == 2
+    assert body["estimates_corrected"] == 1
+    assert [p["description"] for p in body["remaining_pending"]] == ["CALCARD"]
+
+    txs = db_session.query(Transaction).all()
+    assert len(txs) == 2  # estimate + approved new, no duplicates
+    created = next(t for t in txs if t.description == "GIASSI SUPERMERCADOS")
+    assert created.statement_month == "2027-01" and created.is_reconciled is True
+    db_session.refresh(estimate)
+    assert estimate.is_reconciled is True and "paid" in estimate.tags
+
+    # Replay and re-apply with a fresh key are both idempotent.
+    replay = client.post("/agent/v1/open-finance/reconcile-apply", headers=agent, json=payload)
+    assert replay.json()["idempotent_replay"] is True
+    again = client.post(
+        "/agent/v1/open-finance/reconcile-apply",
+        headers={"Authorization": f"Bearer {key}", "Idempotency-Key": "rec-2"},
+        json=payload,
+    )
+    assert again.json()["already_resolved"] == 4
+    assert db_session.query(Transaction).count() == 2
+
+    # Partial-scope key cannot apply a reconciliation.
+    partial = _make_key(client, headers, ["finance:read"], name="PartialRec")
+    denied = client.post(
+        "/agent/v1/open-finance/reconcile-apply",
+        headers={"Authorization": f"Bearer {partial}", "Idempotency-Key": "rec-3"},
+        json=payload,
+    )
+    assert denied.status_code == 403
