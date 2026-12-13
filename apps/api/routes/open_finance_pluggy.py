@@ -201,12 +201,12 @@ def _ensure_mony_account(db: Session, linked: OFLinkedAccount) -> Account:
     that had been deleted, so cron/webhook silently skipped every sync.
     """
     if linked.mony_account_id:
-        acct = (
-            db.query(Account)
-            .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
-            .first()
-        )
+        acct = db.query(Account).filter(Account.id == linked.mony_account_id).first()
         if acct:
+            if acct.deleted_at is not None:
+                acct.deleted_at = None  # restore the exact account the link points at
+                db.commit()
+                logger.warning("OF linked %s restored deleted Mony account %s", linked.id, acct.id)
             return acct
     type_map = {
         "checking": AccountType.CHECKING,
@@ -217,7 +217,8 @@ def _ensure_mony_account(db: Session, linked: OFLinkedAccount) -> Account:
     label = {"checking": "Conta corrente", "savings": "Poupança", "credit_card": "Cartão"}.get(
         linked.account_type or "", "Conta"
     )
-    name = f"{linked.institution_name or 'Open Finance'} {label}"
+    inst = db.query(OFInstitution).filter(OFInstitution.id == linked.institution_id).first()
+    name = f"{inst.name if inst else 'Open Finance'} {label}"
     if linked.account_number_last4:
         name += f" ••••{linked.account_number_last4}"
     acct = (
