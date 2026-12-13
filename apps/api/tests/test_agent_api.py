@@ -263,3 +263,106 @@ def test_pluggy_webhook_signature_verification(monkeypatch):
     assert _verify_pluggy_signature(body, f"t={stale_ts},v1={stale_sig}") is False
     # Tampered body fails.
     assert _verify_pluggy_signature(body + b" ", header) is False
+
+
+def test_agent_open_finance_status_diagnosis(client: TestClient, db_session, monkeypatch):
+    monkeypatch.delenv("PLUGGY_CLIENT_ID", raising=False)
+    monkeypatch.delenv("PLUGGY_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("PLUGGY_WEBHOOK_SECRET", raising=False)
+    headers = _auth(client, "agent_of_status@example.com")
+    key = _make_key(client, headers, AGENT_SCOPES)
+    r = client.get(
+        "/agent/v1/open-finance/status", headers={"Authorization": f"Bearer {key}"}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["pluggy_configured"] is False
+    assert body["linked_accounts"] == []
+    assert "no_linked_accounts" in body["diagnosis"]
+    assert "pluggy_credentials_not_configured" in body["diagnosis"]
+    assert body["expected_webhook_url"].endswith("/open-finance/pluggy/webhook")
+    # Read scope required.
+    no_scope = _make_key(client, headers, ["digest:read"], name="DigestOnly")
+    assert (
+        client.get(
+            "/agent/v1/open-finance/status",
+            headers={"Authorization": f"Bearer {no_scope}"},
+        ).status_code
+        == 403
+    )
+
+
+def test_pluggy_webhook_unknown_item_is_reported(client: TestClient, monkeypatch):
+    monkeypatch.delenv("PLUGGY_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("PLUGGY_WEBHOOK_SECRET_OLD", raising=False)
+    r = client.post(
+        "/open-finance/pluggy/webhook",
+        json={"event": "transactions/created", "itemId": "item-desconhecido"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["processed"] is False
+    assert r.json()["reason"] == "no_active_linked_account_for_item"
+
+
+def test_sheet_mirror_calibration_idempotent(client: TestClient, db_session):
+    headers = _auth(client, "agent_mirror@example.com")
+    key = _make_key(client, headers, AGENT_SCOPES + ["mirror:write"])
+    agent = {"Authorization": f"Bearer {key}", "Idempotency-Key": "mirror-1"}
+    payload = {
+        "source": "sheet_mirror_2026_12",
+        "budgets": [{"category": "Casa", "limit_amount": 3600}],
+        "replace_budgets": True,
+        "total_monthly_limit": 8700,
+        "goal": {"name": "Reserva de emergência", "target_amount": 30000,
+                 "target_date": "2027-06-12"},
+        "recurring": [{"description": "SPOTIFY", "amount": 23.90,
+                       "category_name": "Diversão", "day_of_month": 6,
+                       "payment_method": "credit_card", "account_name": "Cartão XP"}],
+        "deactivate_recurring_patterns": ["apple icloud"],
+        "category_rules": [{"pattern": "spotify", "category_name": "Diversão"}],
+        "transactions": [
+            {"external_id": "sheet-2026-12-1", "description": "SPOTIFY", "amount": 23.90,
+             "transaction_date": "2026-12-06", "statement_month": "2026-12",
+             "category_name": "Diversão", "account_name": "Cartão XP", "paid": False},
+            {"external_id": "sheet-2026-12-2", "description": "Pagamento", "amount": 4473.26,
+             "type": "income", "transaction_date": "2026-12-05",
+             "statement_month": "2026-12", "account_name": "Bradesco", "paid": True},
+        ],
+        "dismiss_ai_suggestion_modules": ["budgets"],
+    }
+    r = client.post("/agent/v1/sync/sheet-mirror", headers=agent, json=payload)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["budgets_upserted"] == 1 and body["goal_updated"] is True
+    assert body["recurring_upserted"] == 1 and body["category_rules_upserted"] == 1
+    assert body["transactions_created"] == 2
+
+    # Replay is idempotent; a second run with a new key updates, never duplicates.
+    replay = client.post("/agent/v1/sync/sheet-mirror", headers=agent, json=payload)
+    assert replay.json()["idempotent_replay"] is True
+    again = client.post(
+        "/agent/v1/sync/sheet-mirror",
+        headers={"Authorization": f"Bearer {key}", "Idempotency-Key": "mirror-2"},
+        json=payload,
+    )
+    assert again.json()["transactions_created"] == 0
+    assert again.json()["transactions_updated"] == 2
+    assert db_session.query(Transaction).count() == 2
+
+    state = client.get("/agent/v1/state?month=2026-12", headers={"Authorization": f"Bearer {key}"})
+    assert state.status_code == 200, state.text
+    sbody = state.json()
+    assert sbody["budgets"][0]["limit_amount"] == 3600
+    assert sbody["goals"][0]["target_amount"] == 30000
+    assert sbody["monthly_totals"]["2026-12"]["income"] == 4473.26
+    assert len(sbody["month_transactions"]) == 2
+    assert sbody["category_rules"][0]["pattern"] == "spotify"
+
+    # A partial-scope key cannot mirror.
+    partial = _make_key(client, headers, ["finance:read", "transactions:propose"], name="Partial")
+    denied = client.post(
+        "/agent/v1/sync/sheet-mirror",
+        headers={"Authorization": f"Bearer {partial}", "Idempotency-Key": "mirror-3"},
+        json=payload,
+    )
+    assert denied.status_code == 403

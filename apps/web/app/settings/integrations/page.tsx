@@ -203,7 +203,7 @@ function IntegrationsHub() {
         name: newKeyName.trim(),
         scopes:
           newKeyPreset === 'agent'
-            ? ['finance:read', 'digest:read', 'transactions:propose', 'imports:propose']
+            ? ['finance:read', 'digest:read', 'transactions:propose', 'imports:propose', 'mirror:write']
             : ['read', 'write', 'mcp', 'calendar_ics'],
       }),
     })
@@ -512,9 +512,9 @@ function IntegrationsHub() {
               </button>
               {newKeyPreset === 'agent' && (
                 <p className="w-full text-[11px] text-slate-500">
-                  Escopos mínimos do agente: finance:read, digest:read, transactions:propose,
-                  imports:propose. O agente propõe lançamentos para sua aprovação — nunca lança,
-                  paga ou transfere direto.
+                  Escopos do agente: finance:read, digest:read, transactions:propose,
+                  imports:propose, mirror:write (calibração/espelho da planilha). Compras do
+                  Open Finance ele só propõe para sua aprovação — nunca paga ou transfere.
                 </p>
               )}
             </form>

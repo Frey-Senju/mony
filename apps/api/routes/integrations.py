@@ -343,7 +343,7 @@ async def create_api_key(
                 "Escopos inválidos para API key: "
                 + ", ".join(unknown + forbidden)
                 + ". Escopos do agente: finance:read, digest:read, "
-                "transactions:propose, imports:propose (propose-only; "
+                "transactions:propose, imports:propose, mirror:write (propose-only + espelho; "
                 "pagar/transferir/excluir nunca são escopos de agente)."
             ),
         )

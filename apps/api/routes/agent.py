@@ -29,6 +29,7 @@ import calendar
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -48,6 +49,7 @@ from sqlalchemy.orm import Session
 from database.base import get_db
 from database.models import (
     Account,
+    AccountType,
     AgentOperation,
     AgentProposal,
     AISuggestion,
@@ -58,13 +60,21 @@ from database.models import (
     CreditCard,
     Debt,
     Goal,
+    OFConsent,
+    OFInstitution,
+    OFLinkedAccount,
     OFPendingTransaction,
+    OFSyncJob,
+    CategoryRule,
     RecurringRule,
     SpendingLimit,
     Transaction,
+    LimitPeriod,
+    LimitType,
     TransactionCategory,
     TransactionType,
 )
+from services.pluggy_client import fetch_pluggy_item, is_pluggy_configured
 from utils.auth import verify_token
 from utils.uuid_utils import parse_uuid
 
@@ -72,10 +82,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/agent/v1", tags=["agent"])
 
-AGENT_SCOPES = {"finance:read", "digest:read", "transactions:propose", "imports:propose"}
+AGENT_SCOPES = {"finance:read", "digest:read", "transactions:propose", "imports:propose", "mirror:write"}
 LEGACY_SCOPE_EXPANSION = {
     "read": {"finance:read", "digest:read"},
-    "write": {"transactions:propose", "imports:propose"},
+    "write": {"transactions:propose", "imports:propose", "mirror:write"},
 }
 # Scopes that must never exist for an agent key; rejected at key creation.
 FORBIDDEN_SCOPES = {"pay", "payments:write", "transfer", "transfers:write", "delete", "bulk_delete"}
@@ -905,3 +915,674 @@ async def agent_audit(
             for row in rows
         ]
     }
+
+
+# ---------------------------------------------------------------------------
+# GET /agent/v1/open-finance/status — read-only Open Finance diagnostics
+# ---------------------------------------------------------------------------
+
+
+def _iso(value: Any) -> Optional[str]:
+    return value.isoformat() if value is not None else None
+
+
+@router.get("/open-finance/status")
+async def agent_open_finance_status(
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    """Diagnose why Open Finance pendencies may stay at zero.
+
+    Read-only and deliberately free of sensitive banking data: no balances,
+    no full account numbers, no owner name, no transaction descriptions.
+    Live Pluggy item status is fetched when credentials are configured so
+    an expired/revoked consent or a stuck item is visible to the agent
+    instead of failing silently in webhook/cron logs.
+    """
+    require_scope(actor, "finance:read")
+    ensure_agent_schema(db)
+    uid = actor.user_id
+    now = datetime.utcnow()
+    configured = is_pluggy_configured()
+    backend_url = os.getenv("BACKEND_PUBLIC_URL", "https://mony-api-one.vercel.app").rstrip("/")
+
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid)
+        .order_by(OFLinkedAccount.created_at.asc())
+        .all()
+    )
+    institutions = {
+        row.id: row
+        for row in db.query(OFInstitution)
+        .filter(OFInstitution.id.in_([r.institution_id for r in linked_rows] or [uuid4()]))
+        .all()
+    }
+    consents = {
+        row.id: row
+        for row in db.query(OFConsent)
+        .filter(OFConsent.id.in_([r.consent_id for r in linked_rows] or [uuid4()]))
+        .all()
+    }
+
+    # Live item status, once per distinct Pluggy item.
+    live_items: dict[str, dict[str, Any]] = {}
+    for item_id in sorted({r.external_item_id for r in linked_rows if r.external_item_id}):
+        if not configured or item_id.startswith("sandbox-"):
+            live_items[item_id] = {"checked": False, "reason": "pluggy_not_configured_or_sandbox"}
+            continue
+        try:
+            item = await fetch_pluggy_item(item_id)
+            connector = item.get("connector") or {}
+            error = item.get("error") or {}
+            live_items[item_id] = {
+                "checked": True,
+                "status": item.get("status"),
+                "execution_status": item.get("executionStatus"),
+                "updated_at": item.get("updatedAt"),
+                "last_updated_at": item.get("lastUpdatedAt"),
+                "connector_name": connector.get("name"),
+                "error_code": error.get("code") if isinstance(error, dict) else None,
+                "error_message": (
+                    str(error.get("message"))[:300]
+                    if isinstance(error, dict) and error.get("message")
+                    else None
+                ),
+            }
+        except Exception as exc:  # noqa: BLE001 - diagnosis must not 500
+            live_items[item_id] = {
+                "checked": True,
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+            }
+
+    accounts: list[dict[str, Any]] = []
+    diagnosis: list[str] = []
+    if not configured:
+        diagnosis.append("pluggy_credentials_not_configured")
+    if not linked_rows:
+        diagnosis.append("no_linked_accounts")
+    for row in linked_rows:
+        consent = consents.get(row.consent_id)
+        consent_status = (
+            consent.status.value if consent is not None and hasattr(consent.status, "value")
+            else (str(consent.status) if consent is not None else None)
+        )
+        item_id = row.external_item_id
+        live = live_items.get(item_id or "", {"checked": False, "reason": "no_external_item_id"})
+        stale = bool(
+            row.is_active
+            and (row.last_sync_at is None or row.last_sync_at < now - timedelta(hours=48))
+        )
+        accounts.append(
+            {
+                "linked_account_id": str(row.id),
+                "provider": row.provider,
+                "institution_name": institutions[row.institution_id].name
+                if row.institution_id in institutions
+                else None,
+                "account_type": row.account_type,
+                "account_number_last4": row.account_number_last4,
+                "is_active": bool(row.is_active),
+                "mony_account_linked": row.mony_account_id is not None,
+                "external_item_id_suffix": item_id[-6:] if item_id else None,
+                "sync_status": row.sync_status,
+                "last_sync_at": _iso(row.last_sync_at),
+                "last_sync_attempt_at": _iso(row.last_sync_attempt_at),
+                "last_sync_error": str(row.last_sync_error)[:500] if row.last_sync_error else None,
+                "stale_over_48h": stale,
+                "consent_status": consent_status,
+                "consent_expires_at": _iso(consent.expires_at) if consent is not None else None,
+                "live_item": live,
+            }
+        )
+        if not row.is_active:
+            diagnosis.append("linked_account_inactive")
+        if row.mony_account_id is None:
+            diagnosis.append("linked_account_without_mony_account")
+        if row.last_sync_at is None:
+            diagnosis.append("never_synced")
+        elif stale:
+            diagnosis.append("sync_stale_over_48h")
+        if row.last_sync_error:
+            diagnosis.append("last_sync_error_present")
+        if consent_status and consent_status != "AUTHORIZED":
+            diagnosis.append("consent_not_authorized")
+        if consent is not None and consent.expires_at and consent.expires_at < now:
+            diagnosis.append("consent_expired")
+        if live.get("checked") and live.get("error"):
+            diagnosis.append("pluggy_item_lookup_failed")
+        elif live.get("checked") and live.get("status") not in (None, "UPDATED"):
+            diagnosis.append("pluggy_item_not_updated")
+
+    pending_counts = {
+        status_value: count
+        for status_value, count in db.query(OFPendingTransaction.status, func.count())
+        .filter(OFPendingTransaction.user_id == uid)
+        .group_by(OFPendingTransaction.status)
+        .all()
+    }
+    latest_pending = (
+        db.query(func.max(OFPendingTransaction.created_at))
+        .filter(OFPendingTransaction.user_id == uid)
+        .scalar()
+    )
+    jobs = (
+        db.query(OFSyncJob)
+        .filter(OFSyncJob.user_id == uid)
+        .order_by(OFSyncJob.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    if linked_rows and not jobs:
+        diagnosis.append("no_sync_jobs_recorded")
+    if not os.getenv("PLUGGY_WEBHOOK_SECRET", "").strip():
+        diagnosis.append("webhook_signing_secret_not_configured_warning_only")
+
+    return {
+        "generated_at": now.isoformat() + "Z",
+        "pluggy_configured": configured,
+        "mode": "live" if configured else "sandbox",
+        "expected_webhook_url": f"{backend_url}/open-finance/pluggy/webhook",
+        "webhook_signing_secret_configured": bool(
+            os.getenv("PLUGGY_WEBHOOK_SECRET", "").strip()
+        ),
+        "linked_accounts": accounts,
+        "pending_counts_by_status": pending_counts,
+        "latest_pending_created_at": _iso(latest_pending),
+        "recent_sync_jobs": [
+            {
+                "trigger": job.trigger,
+                "status": job.status,
+                "accounts_queued": job.accounts_queued,
+                "accounts_processed": job.accounts_processed,
+                "transactions_inserted": job.transactions_inserted,
+                "transactions_skipped": job.transactions_skipped,
+                "error_message": str(job.error_message)[:500] if job.error_message else None,
+                "started_at": _iso(job.started_at),
+                "finished_at": _iso(job.finished_at),
+                "created_at": _iso(job.created_at),
+            }
+            for job in jobs
+        ],
+        "diagnosis": sorted(set(diagnosis)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# GET /agent/v1/state — full read-only snapshot for audit/backup
+# POST /agent/v1/sync/sheet-mirror — idempotent sheet calibration mirror
+#
+# The spreadsheet is the current correct base used to calibrate Mony once;
+# the destination regime is Mony automated via Open Finance with the agent
+# categorizing and maintaining limits/goals/recurrences. The mirror write is
+# bounded: budgets, goal, recurrences, category rules and transactions
+# upserted by external_id, soft-delete only for explicitly listed duplicate
+# ids, every run audited and idempotent. It never pays or moves money.
+# Authorization: explicit ``mirror:write`` scope, or a full Fase 1 agent
+# preset key (all four original scopes together).
+# ---------------------------------------------------------------------------
+
+_FULL_PRESET_SCOPES = {"finance:read", "digest:read", "transactions:propose", "imports:propose"}
+
+
+def _require_mirror_scope(actor: AgentActor) -> None:
+    if "mirror:write" in actor.scopes or _FULL_PRESET_SCOPES.issubset(actor.scopes):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail="Escopo insuficiente: requer 'mirror:write' ou o preset completo do agente.",
+    )
+
+
+@router.get("/state")
+async def agent_state(
+    month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    require_scope(actor, "finance:read")
+    ensure_agent_schema(db)
+    uid = actor.user_id
+    target_month = month or date.today().strftime("%Y-%m")
+    accounts = db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).all()
+    acct_map = {a.id: a.name for a in accounts}
+    categories = db.query(Category).filter(Category.user_id == uid, Category.deleted_at.is_(None)).all()
+    cat_map = {c.id: c.name for c in categories}
+    tx_categories: dict[UUID, list[str]] = defaultdict(list)
+    for link in (
+        db.query(TransactionCategory)
+        .join(Transaction, Transaction.id == TransactionCategory.transaction_id)
+        .filter(Transaction.user_id == uid)
+        .all()
+    ):
+        if link.category_id in cat_map:
+            tx_categories[link.transaction_id].append(cat_map[link.category_id])
+
+    month_txs = (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == uid,
+            Transaction.deleted_at.is_(None),
+            (Transaction.statement_month == target_month)
+            | (
+                (Transaction.transaction_date >= date(int(target_month[:4]), int(target_month[5:7]), 1))
+                & (Transaction.transaction_date < date(int(target_month[:4]) + (int(target_month[5:7]) == 12), int(target_month[5:7]) % 12 + 1, 1))
+            ),
+        )
+        .order_by(Transaction.transaction_date.asc(), Transaction.created_at.asc())
+        .all()
+    )
+    monthly_totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for tx in db.query(Transaction).filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None)).all():
+        key = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+        monthly_totals[key][tx.type.value if hasattr(tx.type, "value") else str(tx.type)] += float(tx.amount or 0)
+
+    return {
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "month": target_month,
+        "accounts": [
+            {"id": str(a.id), "name": a.name, "type": a.type.value if hasattr(a.type, "value") else str(a.type),
+             "balance": _money(a.balance), "is_default": bool(a.is_default)}
+            for a in accounts
+        ],
+        "categories": [{"id": str(c.id), "name": c.name, "slug": c.slug} for c in categories],
+        "budgets": [
+            {"category": b.category, "limit_amount": _money(b.limit_amount), "is_active": bool(b.is_active)}
+            for b in db.query(Budget).filter(Budget.user_id == uid).all()
+        ],
+        "spending_limits": [
+            {"limit_type": str(l.limit_type.value if hasattr(l.limit_type, "value") else l.limit_type),
+             "category": l.category.name if l.category else None,
+             "limit_amount": _money(l.limit_amount), "is_active": bool(l.is_active)}
+            for l in db.query(SpendingLimit).filter(SpendingLimit.user_id == uid).all()
+        ],
+        "goals": [
+            {"id": str(g.id), "name": g.name, "target_amount": _money(g.target_amount),
+             "current_amount": _money(g.current_amount), "target_date": _iso(g.target_date),
+             "is_active": bool(g.is_active)}
+            for g in db.query(Goal).filter(Goal.user_id == uid).all()
+        ],
+        "recurring_rules": [
+            {"id": str(r.id), "description": r.description, "amount": _money(r.amount),
+             "category_name": r.category_name, "day_of_month": r.day_of_month,
+             "payment_method": r.payment_method, "frequency": r.frequency,
+             "is_active": bool(r.is_active), "auto_create": bool(r.auto_create),
+             "account_name": acct_map.get(r.account_id), "source": r.source,
+             "last_generated_month": r.last_generated_month}
+            for r in db.query(RecurringRule)
+            .filter(RecurringRule.user_id == uid, RecurringRule.deleted_at.is_(None))
+            .all()
+        ],
+        "category_rules": [
+            {"pattern": r.pattern, "category_name": r.category_name, "action": r.action,
+             "is_active": bool(r.is_active), "matches_count": r.matches_count}
+            for r in db.query(CategoryRule).filter(CategoryRule.user_id == uid).all()
+        ],
+        "ai_suggestions_pending": [
+            {"id": str(s.id), "module": s.module, "title": s.title}
+            for s in db.query(AISuggestion)
+            .filter(AISuggestion.user_id == uid, AISuggestion.status == "pending")
+            .all()
+        ],
+        "monthly_totals": {k: {t: round(v, 2) for t, v in sorted(vals.items())} for k, vals in sorted(monthly_totals.items())},
+        "month_transactions": [
+            {"id": str(tx.id), "description": tx.description, "amount": _money(tx.amount),
+             "type": tx.type.value if hasattr(tx.type, "value") else str(tx.type),
+             "transaction_date": tx.transaction_date.isoformat(),
+             "statement_month": tx.statement_month,
+             "categories": tx_categories.get(tx.id, []),
+             "account_name": acct_map.get(tx.account_id),
+             "payment_method": tx.payment_method, "source": tx.source,
+             "external_id": tx.external_id, "is_reconciled": bool(tx.is_reconciled),
+             "installment_number": tx.installment_number, "installment_total": tx.installment_total}
+            for tx in month_txs
+        ],
+    }
+
+
+class MirrorBudget(BaseModel):
+    category: str = Field(min_length=1, max_length=100)
+    limit_amount: Decimal = Field(gt=0)
+
+
+class MirrorGoal(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    target_amount: Decimal = Field(gt=0)
+    target_date: Optional[date] = None
+    current_amount: Optional[Decimal] = Field(default=None, ge=0)
+
+
+class MirrorRecurring(BaseModel):
+    description: str = Field(min_length=1, max_length=255)
+    amount: Decimal = Field(gt=0)
+    category_name: Optional[str] = Field(default=None, max_length=100)
+    day_of_month: int = Field(default=5, ge=1, le=31)
+    payment_method: Optional[str] = Field(default=None, max_length=30)
+    frequency: str = Field(default="monthly", pattern=r"^(monthly|weekly|yearly)$")
+    is_active: bool = True
+    account_name: Optional[str] = Field(default=None, max_length=100)
+
+
+class MirrorCategoryRule(BaseModel):
+    pattern: str = Field(min_length=2, max_length=120)
+    category_name: str = Field(min_length=1, max_length=100)
+
+
+class MirrorTransaction(BaseModel):
+    external_id: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=255)
+    amount: Decimal = Field(gt=0)
+    type: str = Field(default="expense", pattern=r"^(expense|income|transfer)$")
+    transaction_date: date
+    original_purchase_date: Optional[date] = None
+    statement_month: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    category_name: Optional[str] = Field(default=None, max_length=100)
+    payment_method: Optional[str] = Field(default=None, max_length=30)
+    installment_number: Optional[int] = None
+    installment_total: Optional[int] = None
+    account_name: Optional[str] = Field(default=None, max_length=100)
+    paid: bool = False
+
+
+class SheetMirrorRequest(BaseModel):
+    source: str = Field(default="sheet_mirror", max_length=60)
+    budgets: list[MirrorBudget] = Field(default_factory=list)
+    replace_budgets: bool = False
+    total_monthly_limit: Optional[Decimal] = Field(default=None, gt=0)
+    goal: Optional[MirrorGoal] = None
+    recurring: list[MirrorRecurring] = Field(default_factory=list)
+    deactivate_recurring_patterns: list[str] = Field(default_factory=list)
+    category_rules: list[MirrorCategoryRule] = Field(default_factory=list)
+    transactions: list[MirrorTransaction] = Field(default_factory=list, max_length=1000)
+    dismiss_ai_suggestion_modules: list[str] = Field(default_factory=list)
+    soft_delete_transaction_ids: list[str] = Field(default_factory=list)
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", _normalize_text(name)).strip("-")
+    return slug[:100] or "categoria"
+
+
+def _resolve_category(db: Session, uid: UUID, name: str) -> Category:
+    categories = (
+        db.query(Category).filter(Category.user_id == uid, Category.deleted_at.is_(None)).all()
+    )
+    target = _normalize_text(name)
+    for cat in categories:
+        if _normalize_text(cat.name) == target:
+            return cat
+    cat = Category(user_id=uid, name=name[:100], slug=_slugify(name), is_system=False)
+    db.add(cat)
+    db.flush()
+    return cat
+
+
+def _resolve_account(db: Session, uid: UUID, name: Optional[str]) -> Account:
+    accounts = (
+        db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).all()
+    )
+    if name:
+        target = _normalize_text(name)
+        for acct in accounts:
+            if _normalize_text(acct.name) == target:
+                return acct
+        for acct in accounts:
+            normalized = _normalize_text(acct.name)
+            if target and (target in normalized or normalized in target):
+                return acct
+        acct_type = AccountType.CREDIT_CARD if "cartao" in target else AccountType.CHECKING
+        acct = Account(
+            user_id=uid, name=name[:100], type=acct_type, balance=Decimal("0"),
+            currency="BRL", user_edited=False,
+            origin_metadata={"provider": "sheet_mirror"},
+        )
+        db.add(acct)
+        db.flush()
+        return acct
+    if accounts:
+        return next((a for a in accounts if a.is_default), accounts[0])
+    acct = Account(
+        user_id=uid, name="Planilha (espelho)", type=AccountType.CHECKING,
+        balance=Decimal("0"), currency="BRL", is_default=True,
+        origin_metadata={"provider": "sheet_mirror"},
+    )
+    db.add(acct)
+    db.flush()
+    return acct
+
+
+@router.post("/sync/sheet-mirror")
+async def agent_sheet_mirror(
+    payload: SheetMirrorRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    report: dict[str, Any] = {
+        "source": payload.source,
+        "budgets_upserted": 0, "budgets_deactivated": 0,
+        "goal_updated": False, "recurring_upserted": 0, "recurring_deactivated": 0,
+        "category_rules_upserted": 0,
+        "transactions_created": 0, "transactions_updated": 0,
+        "transactions_skipped_already_present": 0,
+        "ai_suggestions_dismissed": 0, "transactions_soft_deleted": 0,
+    }
+
+    # Budgets (+ optional replace: deactivate budgets outside the mirror set)
+    mirrored_categories = set()
+    for item in payload.budgets:
+        _resolve_category(db, uid, item.category)
+        mirrored_categories.add(_normalize_text(item.category))
+        budget = (
+            db.query(Budget)
+            .filter(Budget.user_id == uid, func.lower(Budget.category) == item.category.lower())
+            .first()
+        )
+        if budget is None:
+            budget = Budget(user_id=uid, category=item.category, limit_amount=item.limit_amount)
+            db.add(budget)
+        else:
+            budget.category = item.category
+            budget.limit_amount = item.limit_amount
+            budget.is_active = True
+        report["budgets_upserted"] += 1
+    if payload.replace_budgets:
+        for budget in db.query(Budget).filter(Budget.user_id == uid, Budget.is_active.is_(True)).all():
+            if _normalize_text(budget.category) not in mirrored_categories:
+                budget.is_active = False
+                report["budgets_deactivated"] += 1
+    if payload.total_monthly_limit is not None:
+        limit = (
+            db.query(SpendingLimit)
+            .filter(SpendingLimit.user_id == uid, SpendingLimit.limit_type == LimitType.TOTAL,
+                    SpendingLimit.period == LimitPeriod.MONTHLY)
+            .first()
+        )
+        if limit is None:
+            limit = SpendingLimit(
+                user_id=uid, limit_type=LimitType.TOTAL, period=LimitPeriod.MONTHLY,
+                limit_amount=payload.total_monthly_limit,
+            )
+            db.add(limit)
+        else:
+            limit.limit_amount = payload.total_monthly_limit
+            limit.is_active = True
+
+    # Goal (keep current_amount unless explicitly provided)
+    if payload.goal is not None:
+        goal = (
+            db.query(Goal)
+            .filter(Goal.user_id == uid, func.lower(Goal.name).contains("reserva"))
+            .order_by(Goal.created_at.asc())
+            .first()
+        )
+        if goal is None:
+            goal = Goal(user_id=uid, name=payload.goal.name, target_amount=payload.goal.target_amount,
+                        current_amount=payload.goal.current_amount or Decimal("0"))
+            db.add(goal)
+        else:
+            goal.name = payload.goal.name
+            goal.target_amount = payload.goal.target_amount
+            if payload.goal.current_amount is not None:
+                goal.current_amount = payload.goal.current_amount
+        goal.target_date = payload.goal.target_date
+        goal.is_active = True
+        report["goal_updated"] = True
+
+    # Recurring rules (auto_create off: Open Finance approval queue is the
+    # entry path; rules exist for due-date digest and divergence checks)
+    existing_rules = (
+        db.query(RecurringRule)
+        .filter(RecurringRule.user_id == uid, RecurringRule.deleted_at.is_(None))
+        .all()
+    )
+    for item in payload.recurring:
+        if item.category_name:
+            _resolve_category(db, uid, item.category_name)
+        target = _normalize_text(item.description)
+        rule = next((r for r in existing_rules if _normalize_text(r.description) == target), None)
+        if rule is None:
+            rule = next(
+                (r for r in existing_rules
+                 if target and (target in _normalize_text(r.description)
+                                or _normalize_text(r.description) in target)),
+                None,
+            )
+        account = _resolve_account(db, uid, item.account_name)
+        if rule is None:
+            rule = RecurringRule(user_id=uid, account_id=account.id, description=item.description)
+            db.add(rule)
+            existing_rules.append(rule)
+        rule.account_id = account.id
+        rule.type = TransactionType.EXPENSE
+        rule.amount = item.amount
+        rule.description = item.description
+        rule.merchant_name = item.description
+        rule.category_name = item.category_name
+        rule.payment_method = item.payment_method
+        rule.frequency = item.frequency
+        rule.day_of_month = item.day_of_month
+        rule.is_active = item.is_active
+        rule.auto_create = False
+        rule.source = "sheet_mirror"
+        report["recurring_upserted"] += 1
+    for pattern in payload.deactivate_recurring_patterns:
+        needle = _normalize_text(pattern)
+        for rule in existing_rules:
+            if needle and needle in _normalize_text(rule.description) and rule.is_active:
+                rule.is_active = False
+                report["recurring_deactivated"] += 1
+
+    # Category rules learned from the sheet
+    for item in payload.category_rules:
+        _resolve_category(db, uid, item.category_name)
+        rule = (
+            db.query(CategoryRule)
+            .filter(CategoryRule.user_id == uid, func.lower(CategoryRule.pattern) == item.pattern.lower())
+            .first()
+        )
+        if rule is None:
+            rule = CategoryRule(user_id=uid, pattern=item.pattern[:120])
+            db.add(rule)
+        rule.match_field = "any"
+        rule.action = "categorize"
+        rule.category_name = item.category_name
+        rule.is_active = True
+        report["category_rules_upserted"] += 1
+
+    # Transactions: upsert by external_id; multiset-skip rows already present
+    # from another source so calibration never double-counts December.
+    existing_txs = (
+        db.query(Transaction)
+        .filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None))
+        .all()
+    )
+    by_external = {tx.external_id: tx for tx in existing_txs if tx.external_id}
+    present_counter: dict[tuple, int] = defaultdict(int)
+    for tx in existing_txs:
+        if tx.source == "sheet_mirror":
+            continue
+        month_key = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+        present_counter[(_normalize_text(tx.description), str(Decimal(str(tx.amount)).quantize(Decimal("0.01"))), month_key)] += 1
+
+    for item in payload.transactions:
+        category = _resolve_category(db, uid, item.category_name) if item.category_name else None
+        account = _resolve_account(db, uid, item.account_name)
+        tx = by_external.get(item.external_id)
+        if tx is None:
+            month_key = item.statement_month or item.transaction_date.strftime("%Y-%m")
+            present_key = (_normalize_text(item.description), str(item.amount.quantize(Decimal("0.01"))), month_key)
+            if present_counter.get(present_key, 0) > 0:
+                present_counter[present_key] -= 1
+                report["transactions_skipped_already_present"] += 1
+                continue
+            tx = Transaction(
+                user_id=uid, account_id=account.id, external_id=item.external_id,
+                source="sheet_mirror", description=item.description, amount=item.amount,
+                type=TransactionType(item.type), transaction_date=item.transaction_date,
+            )
+            db.add(tx)
+            db.flush()
+            by_external[item.external_id] = tx
+            report["transactions_created"] += 1
+        else:
+            report["transactions_updated"] += 1
+        tx.account_id = account.id
+        tx.description = item.description
+        tx.amount = item.amount
+        tx.type = TransactionType(item.type)
+        tx.transaction_date = item.transaction_date
+        tx.original_purchase_date = item.original_purchase_date
+        tx.statement_month = item.statement_month
+        tx.payment_method = item.payment_method
+        tx.installment_number = item.installment_number
+        tx.installment_total = item.installment_total
+        tx.is_reconciled = item.paid
+        tx.tags = ["sheet_mirror", "paid" if item.paid else "previsto"]
+        tx.origin_metadata = {"provider": "sheet_mirror", "source": payload.source,
+                              "external_id": item.external_id, "paid": item.paid}
+        if category is not None:
+            db.query(TransactionCategory).filter(
+                TransactionCategory.transaction_id == tx.id
+            ).delete(synchronize_session=False)
+            db.add(TransactionCategory(transaction_id=tx.id, category_id=category.id, percentage=Decimal("100")))
+
+    if payload.dismiss_ai_suggestion_modules:
+        for suggestion in (
+            db.query(AISuggestion)
+            .filter(AISuggestion.user_id == uid, AISuggestion.status == "pending",
+                    AISuggestion.module.in_(payload.dismiss_ai_suggestion_modules))
+            .all()
+        ):
+            suggestion.status = "dismissed"
+            suggestion.resolved_at = datetime.utcnow()
+            report["ai_suggestions_dismissed"] += 1
+
+    for raw_id in payload.soft_delete_transaction_ids:
+        tx = (
+            db.query(Transaction)
+            .filter(Transaction.id == parse_uuid(raw_id, "transaction_id"),
+                    Transaction.user_id == uid, Transaction.deleted_at.is_(None))
+            .first()
+        )
+        if tx is not None:
+            tx.deleted_at = datetime.utcnow()
+            report["transactions_soft_deleted"] += 1
+
+    _audit(db, actor, entity_type="sheet_mirror", entity_id=None,
+           action="sheet_mirror_sync", new_values=report, idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key, operation="sheet_mirror_sync",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report

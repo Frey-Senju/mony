@@ -20,6 +20,7 @@ Use uma Personal API Key (`mony_live_...`) no header
 | `digest:read` | `GET /agent/v1/digest` |
 | `transactions:propose` | `POST /agent/v1/transactions/propose` |
 | `imports:propose` | `POST /agent/v1/imports/preview` |
+| `mirror:write` | `POST /agent/v1/sync/sheet-mirror` (calibração planilha→Mony) |
 
 Escopos legados continuam valendo: `read` implica os dois de leitura e
 `write` implica os dois de proposta (nunca escrita direta). Não existem
@@ -105,3 +106,27 @@ antes ou depois é no-op para objetos existentes.
 - Reverter o PR remove as rotas; as tabelas novas podem ficar (não são
   lidas pelo restante do app) ou ser removidas com
   `alembic downgrade 20261126_0012`.
+
+
+## Diagnóstico Open Finance e espelho da planilha
+
+- `GET /agent/v1/open-finance/status` (`finance:read`) — diagnóstico somente
+  leitura: contas vinculadas, última sincronização/erro, consentimento,
+  status ao vivo do item Pluggy, contagem de pendências por status, jobs
+  recentes e lista `diagnosis`. Sem saldos nem dados bancários sensíveis.
+  Erros de sync (webhook/cron/manual) são persistidos em
+  `last_sync_error`/`sync_status` em vez de sumirem no log.
+- `GET /agent/v1/state?month=YYYY-MM` (`finance:read`) — snapshot completo
+  para auditoria/backup: contas, categorias, budgets, limites, metas,
+  recorrências, regras de categorização, totais mensais e transações do mês.
+- `POST /agent/v1/sync/sheet-mirror` (`mirror:write`, ou preset completo da
+  Fase 1) — calibração inicial planilha→Mony, idempotente
+  (`Idempotency-Key` obrigatório) e auditada: budgets, limite total, meta,
+  recorrências (auto_create desligado; a fila de aprovação do Open Finance é
+  a porta de entrada), regras de categorização aprendidas da planilha,
+  transações upsert por `external_id` com dedup multiset contra o que já
+  existe de outra fonte, dispensa de sugestões IA obsoletas e soft-delete
+  apenas de ids explicitamente listados. Nunca paga nem movimenta dinheiro.
+  A planilha é a base correta atual de calibração; o regime destino é o
+  Mony automatizado via Open Finance com o agente categorizando e mantendo
+  limites/metas/recorrências.
