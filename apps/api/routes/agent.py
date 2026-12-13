@@ -328,7 +328,11 @@ def _serialize_proposal(p: AgentProposal) -> dict[str, Any]:
 
 
 def _pending_items(
-    db: Session, uid: UUID, since: Optional[datetime] = None, limit: int = 100
+    db: Session,
+    uid: UUID,
+    since: Optional[datetime] = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> dict[str, Any]:
     accts = db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).all()
     acct_map = {a.id: a.name for a in accts}
@@ -338,19 +342,38 @@ def _pending_items(
     )
     if since is not None:
         of_q = of_q.filter(OFPendingTransaction.created_at >= since)
-    of_rows = of_q.order_by(OFPendingTransaction.created_at.desc()).limit(limit).all()
+    of_total = of_q.count()
+    of_rows = (
+        of_q.order_by(
+            OFPendingTransaction.created_at.desc(),
+            OFPendingTransaction.transaction_date.desc(),
+            OFPendingTransaction.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
     prop_q = db.query(AgentProposal).filter(
         AgentProposal.user_id == uid, AgentProposal.status == "pending"
     )
     if since is not None:
         prop_q = prop_q.filter(AgentProposal.created_at >= since)
-    prop_rows = prop_q.order_by(AgentProposal.created_at.desc()).limit(limit).all()
+    prop_total = prop_q.count()
+    prop_rows = (
+        prop_q.order_by(AgentProposal.created_at.desc(), AgentProposal.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
+    ai_q = db.query(AISuggestion).filter(
+        AISuggestion.user_id == uid, AISuggestion.status == "pending"
+    )
+    ai_total = ai_q.count()
     ai_rows = (
-        db.query(AISuggestion)
-        .filter(AISuggestion.user_id == uid, AISuggestion.status == "pending")
-        .order_by(AISuggestion.created_at.desc())
+        ai_q.order_by(AISuggestion.created_at.desc(), AISuggestion.id.desc())
+        .offset(offset)
         .limit(limit)
         .all()
     )
@@ -372,11 +395,14 @@ def _pending_items(
             }
             for s in ai_rows
         ],
+        # counts are queue totals, not page sizes, so callers can paginate
+        # until they have every item.
         "counts": {
-            "open_finance_pending": len(of_rows),
-            "agent_proposals": len(prop_rows),
-            "ai_suggestions": len(ai_rows),
+            "open_finance_pending": of_total,
+            "agent_proposals": prop_total,
+            "ai_suggestions": ai_total,
         },
+        "pagination": {"limit": limit, "offset": offset},
     }
 
 
@@ -388,12 +414,17 @@ def _pending_items(
 @router.get("/pending")
 async def agent_pending(
     since: Optional[datetime] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     actor: AgentActor = Depends(get_agent_actor),
     db: Session = Depends(get_db),
 ):
     require_scope(actor, "finance:read")
     ensure_agent_schema(db)
-    return {"generated_at": datetime.utcnow().isoformat() + "Z", **_pending_items(db, actor.user_id, since)}
+    return {
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        **_pending_items(db, actor.user_id, since, limit=limit, offset=offset),
+    }
 
 
 # ---------------------------------------------------------------------------

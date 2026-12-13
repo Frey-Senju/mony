@@ -411,3 +411,39 @@ def test_ensure_mony_account_restores_soft_deleted_linked_account(client: TestCl
     restored = _ensure_mony_account(db_session, linked)
     assert restored.id == account_id
     assert restored.deleted_at is None
+
+
+def test_agent_pending_pagination_returns_all_items_and_total_counts(client: TestClient, db_session):
+    headers = _auth(client, "agent_pending_page@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "Conta", "type": "checking", "balance": 0})
+    assert acc.status_code == 201
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_pending_page@example.com").first()
+    for i in range(5):
+        db_session.add(
+            OFPendingTransaction(
+                id=uuid4(), user_id=user.id, linked_account_id=None,
+                mony_account_id=account_id, external_id=f"page-{i}",
+                dedup_hash=f"page-hash-{i}", type=TransactionType.EXPENSE,
+                amount=Decimal("10.00"), description=f"Item {i}",
+                transaction_date=date.today(), status="pending",
+            )
+        )
+    db_session.commit()
+    key = _make_key(client, headers, AGENT_SCOPES)
+    agent = {"Authorization": f"Bearer {key}"}
+
+    page1 = client.get("/agent/v1/pending?limit=2&offset=0", headers=agent)
+    assert page1.status_code == 200, page1.text
+    assert page1.json()["counts"]["open_finance_pending"] == 5
+    assert page1.json()["pagination"] == {"limit": 2, "offset": 0}
+    page2 = client.get("/agent/v1/pending?limit=2&offset=2", headers=agent)
+    page3 = client.get("/agent/v1/pending?limit=2&offset=4", headers=agent)
+    ids = [
+        item["id"]
+        for page in (page1, page2, page3)
+        for item in page.json()["open_finance_pending"]
+    ]
+    assert len(ids) == 5
+    assert len(set(ids)) == 5
+    assert client.get("/agent/v1/pending?limit=501", headers=agent).status_code == 422
