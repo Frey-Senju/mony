@@ -366,3 +366,48 @@ def test_sheet_mirror_calibration_idempotent(client: TestClient, db_session):
         json=payload,
     )
     assert denied.status_code == 403
+
+
+def test_ensure_mony_account_restores_soft_deleted_linked_account(client: TestClient, db_session):
+    """Regression: linked OF account pointing at a soft-deleted Mony account.
+
+    Previously _ensure_mony_account read linked.institution_name (not a column)
+    and raised AttributeError, returning 500 on agent Open Finance sync.
+    """
+    from datetime import datetime, timedelta
+
+    from database.models import Account, OFConsent, OFInstitution, OFLinkedAccount
+    from routes.open_finance_pluggy import _ensure_mony_account
+
+    headers = _auth(client, "agent_of_restore@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "MeuPluggy Conta corrente", "type": "checking", "balance": 0})
+    assert acc.status_code == 201
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_of_restore@example.com").first()
+
+    inst = OFInstitution(
+        id=uuid4(), external_id="pluggy-test", name="MeuPluggy",
+        authorization_server_url="https://connect.pluggy.ai",
+        token_endpoint="https://api.pluggy.ai/auth",
+        accounts_endpoint="https://api.pluggy.ai/accounts",
+        is_sandbox=False, is_active=True,
+    )
+    consent = OFConsent(
+        id=uuid4(), user_id=user.id, institution_id=inst.id,
+        authorization_url="https://connect.pluggy.ai",
+        state_token="test-state-token",
+        expires_at=datetime.utcnow() + timedelta(days=365),
+    )
+    linked = OFLinkedAccount(
+        id=uuid4(), user_id=user.id, consent_id=consent.id, institution_id=inst.id,
+        external_account_id="ext-1", account_type="checking", account_number_last4="2513",
+        provider="pluggy", mony_account_id=account_id, is_active=True,
+    )
+    db_session.add_all([inst, consent, linked])
+    acct = db_session.query(Account).filter(Account.id == account_id).first()
+    acct.deleted_at = datetime.utcnow()
+    db_session.commit()
+
+    restored = _ensure_mony_account(db_session, linked)
+    assert restored.id == account_id
+    assert restored.deleted_at is None
