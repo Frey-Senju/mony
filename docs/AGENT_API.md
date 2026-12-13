@@ -38,8 +38,10 @@ mesma tela da UI (a chave para de autenticar imediatamente).
   recorrências divergentes do último lançamento, transações sem
   categoria, candidatos a duplicata e pendências Open Finance novas
   (com conta/categoria sugeridas e confiança heurística quando houver).
-- `GET /agent/v1/pending?since=<ISO>` — fila única de aprovações:
-  pendências Open Finance, propostas do agente e sugestões de IA.
+- `GET /agent/v1/pending?since=<ISO>&limit=<1..500>&offset=<n>` — fila
+  única de aprovações: pendências Open Finance, propostas do agente e
+  sugestões de IA. `counts` traz o total da fila (não o tamanho da
+  página); pagine com `limit`/`offset` até cobrir o total.
 - `POST /agent/v1/transactions/propose` — grava uma proposta
   (`agent_proposals`, status `pending`). **Não cria lançamento.**
   Header `Idempotency-Key` obrigatório: replay com o mesmo payload
