@@ -894,7 +894,94 @@ function InvestmentsContent() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Mobile: cartão por ativo, sem rolagem horizontal */}
+            <ul className="lg:hidden divide-y divide-white/30 dark:divide-white/5" aria-label="Ativos da carteira">
+              {filteredAssets.map((a) => (
+                <li key={a.id} className="px-4 py-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      {a.asset_class !== 'fixed_income' ? (
+                        <button
+                          type="button"
+                          onClick={() => setDossierTicker(a.ticker)}
+                          aria-label={`Abrir dossiê de ${a.ticker}`}
+                          className="font-bold text-slate-900 dark:text-white min-h-[44px] inline-flex items-center gap-1.5"
+                        >
+                          {a.ticker}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/60 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                            {a.asset_class_label}
+                          </span>
+                        </button>
+                      ) : (
+                        <p className="font-bold text-slate-900 dark:text-white min-h-[44px] flex items-center gap-1.5">
+                          {a.ticker}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/60 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                            {a.asset_class_label}
+                          </span>
+                        </p>
+                      )}
+                      <p className="text-[11px] text-slate-500 truncate">{a.name}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-bold tabular-nums money-value text-slate-900 dark:text-white">
+                        {brl(a.current_value)}
+                      </p>
+                      <p
+                        className={`text-xs font-semibold tabular-nums money-value ${
+                          a.gain_value >= 0
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {brl(a.gain_value)} ({pct(a.gain_pct)})
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span className="money-value">Qtd {a.quantity}</span>
+                    <span className="money-value">Médio {brl(a.average_price)}</span>
+                    <span className="money-value">Cotação {brl(a.current_price)}</span>
+                    <span className="money-value">{a.portfolio_pct.toFixed(1)}% da carteira</span>
+                    {a.dy_12m != null && (
+                      <span className="money-value">DY 12m {a.dy_12m.toFixed(2)}%</span>
+                    )}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTradeForm({
+                          ticker: a.ticker,
+                          name: a.name,
+                          asset_class: a.asset_class,
+                          operation: 'buy',
+                          trade_date: new Date().toISOString().slice(0, 10),
+                          quantity: '',
+                          unit_price: String(a.current_price.toFixed(2)),
+                          fees: '0',
+                          broker: a.broker || '',
+                        })
+                        setTradeModalOpen(true)
+                      }}
+                      aria-label={`Nova compra ou venda de ${a.ticker}`}
+                      className="liquid-btn liquid-btn-glass flex-1 min-h-[44px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Operação
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteAsset(a)}
+                      aria-label={`Remover ${a.ticker} da carteira`}
+                      className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-rose-600 hover:bg-rose-50/70 dark:hover:bg-rose-950/30"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="bg-white/45 dark:bg-white/5 border-b border-white/40 dark:border-white/10 text-slate-500 uppercase tracking-wider">
@@ -1047,12 +1134,39 @@ function InvestmentsContent() {
                 </tbody>
               </table>
             </div>
+            </>
           )
         ) : viewTab === 'dividends' ? (
           dividends.length === 0 ? (
             <p className="p-10 text-center text-xs text-slate-500">Nenhum provento registrado ainda.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <ul className="lg:hidden divide-y divide-white/30 dark:divide-white/5" aria-label="Proventos recebidos">
+              {dividends.map((d) => (
+                <li key={d.id} className="px-4 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 dark:text-white">{d.ticker}</p>
+                    <p className="text-[11px] text-slate-500 uppercase">
+                      {d.payment_date} · {d.dividend_type}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <p className="font-bold tabular-nums money-value text-emerald-700 dark:text-emerald-300">
+                      + {brl(d.total_amount)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => deleteDividend(d.id)}
+                      aria-label={`Excluir provento de ${d.ticker}`}
+                      className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-rose-600"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="bg-white/45 dark:bg-white/5 border-b border-white/40 dark:border-white/10 text-slate-500 uppercase">
@@ -1087,11 +1201,43 @@ function InvestmentsContent() {
                 </tbody>
               </table>
             </div>
+            </>
           )
         ) : trades.length === 0 ? (
           <p className="p-10 text-center text-xs text-slate-500">Nenhuma operação registrada ainda.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="lg:hidden divide-y divide-white/30 dark:divide-white/5" aria-label="Operações">
+            {trades.map((t) => (
+              <li key={t.id} className="px-4 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    {t.ticker}{' '}
+                    <span className="text-[11px] uppercase font-semibold text-slate-500">
+                      {t.operation === 'buy' ? 'Compra' : t.operation === 'sell' ? 'Venda' : t.operation}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 money-value">
+                    {t.trade_date} · {t.quantity} × {brl(t.unit_price)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <p className="font-bold tabular-nums money-value text-slate-900 dark:text-white">
+                    {brl(t.total)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => deleteTrade(t.id)}
+                    aria-label={`Excluir operação de ${t.ticker}`}
+                    className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-rose-600"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-white/45 dark:bg-white/5 border-b border-white/40 dark:border-white/10 text-slate-500 uppercase">
@@ -1130,6 +1276,7 @@ function InvestmentsContent() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

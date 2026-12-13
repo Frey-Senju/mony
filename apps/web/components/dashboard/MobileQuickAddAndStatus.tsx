@@ -31,11 +31,14 @@ export function MobileQuickAddAndStatus() {
       setOffline(false)
       dispatchToast('Conexão restabelecida!', 'success', { durationMs: 3000 })
     }
+    const onQuickAdd = () => setSheetOpen(true)
     window.addEventListener('offline', onOff)
     window.addEventListener('online', onOn)
+    window.addEventListener('mony:quick-add', onQuickAdd)
     return () => {
       window.removeEventListener('offline', onOff)
       window.removeEventListener('online', onOn)
+      window.removeEventListener('mony:quick-add', onQuickAdd)
     }
   }, [])
 
@@ -111,7 +114,7 @@ export function MobileQuickAddAndStatus() {
           type="button"
           onClick={() => updateSettings({ privacyMode: false })}
           title="Clique ou pressione Shift+P para revelar os valores"
-          className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full glass-panel border border-violet-400/45 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shadow-lg flex items-center gap-1.5 hover:scale-105 transition no-print"
+          className="fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] lg:bottom-4 left-4 z-40 px-3 min-h-[44px] rounded-full glass-panel border border-violet-400/45 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shadow-lg flex items-center gap-1.5 hover:scale-105 transition no-print"
         >
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
           Privacidade ativa · Shift+P
@@ -122,9 +125,9 @@ export function MobileQuickAddAndStatus() {
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        aria-label="Lançamento rápido"
+        aria-label="Novo lançamento rápido"
         title="Lançamento rápido"
-        className="lg:hidden fixed bottom-20 right-4 z-40 w-12 h-12 rounded-2xl text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 no-print"
+        className="lg:hidden fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-4 z-40 w-14 h-14 rounded-2xl text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 no-print"
         style={{ background: 'var(--accent)' }}
       >
         <Plus className="w-6 h-6" aria-hidden="true" />
@@ -141,7 +144,7 @@ export function MobileQuickAddAndStatus() {
           <form
             onSubmit={handleQuickSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="glass-modal w-full rounded-b-none rounded-t-3xl p-5 pb-8 space-y-4"
+            className="glass-modal w-full rounded-b-none rounded-t-3xl p-5 space-y-4 pb-[max(2rem,env(safe-area-inset-bottom))]"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -152,7 +155,7 @@ export function MobileQuickAddAndStatus() {
                 type="button"
                 onClick={() => setSheetOpen(false)}
                 aria-label="Fechar"
-                className="p-1.5 rounded-xl text-slate-500"
+                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-slate-500"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -162,7 +165,7 @@ export function MobileQuickAddAndStatus() {
               <button
                 type="button"
                 onClick={() => setTxType('expense')}
-                className={`py-2 rounded-xl text-xs font-bold border transition ${
+                className={`min-h-[48px] rounded-xl text-xs font-bold border transition ${
                   txType === 'expense'
                     ? 'bg-rose-500 text-white border-rose-500'
                     : 'bg-white/50 dark:bg-white/10 border-white/60 text-slate-700 dark:text-slate-200'
@@ -173,7 +176,7 @@ export function MobileQuickAddAndStatus() {
               <button
                 type="button"
                 onClick={() => setTxType('income')}
-                className={`py-2 rounded-xl text-xs font-bold border transition ${
+                className={`min-h-[48px] rounded-xl text-xs font-bold border transition ${
                   txType === 'income'
                     ? 'bg-emerald-500 text-white border-emerald-500'
                     : 'bg-white/50 dark:bg-white/10 border-white/60 text-slate-700 dark:text-slate-200'
@@ -194,6 +197,7 @@ export function MobileQuickAddAndStatus() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="R$ 0,00"
+                aria-label="Valor do lançamento"
                 className="col-span-2 input-base text-base font-extrabold text-right"
               />
               <input
@@ -202,6 +206,7 @@ export function MobileQuickAddAndStatus() {
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
                 placeholder="Descrição (ex: Uber, Mercado...)"
+                aria-label="Descrição do lançamento"
                 className="col-span-3 input-base text-sm"
               />
             </div>
@@ -220,7 +225,7 @@ export function MobileQuickAddAndStatus() {
                   key={val}
                   type="button"
                   onClick={() => setPaymentMethod(val)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                  className={`px-3.5 min-h-[44px] rounded-full text-xs font-semibold border transition ${
                     paymentMethod === val
                       ? 'liquid-btn-primary border-transparent'
                       : 'bg-white/50 dark:bg-white/10 border-white/60 text-slate-700 dark:text-slate-200'
@@ -234,7 +239,7 @@ export function MobileQuickAddAndStatus() {
             <button
               type="submit"
               disabled={saving}
-              className="w-full liquid-btn liquid-btn-primary py-3 rounded-2xl text-sm font-bold disabled:opacity-50"
+              className="w-full liquid-btn liquid-btn-primary min-h-[52px] rounded-2xl text-sm font-bold disabled:opacity-50"
             >
               {saving ? 'Salvando...' : 'Confirmar Lançamento'}
             </button>
