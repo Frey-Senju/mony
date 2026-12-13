@@ -352,6 +352,18 @@ async def _sync_pluggy_account_txs(
     }
 
 
+
+def _record_sync_error(db: Session, linked_id: UUID, exc: Exception) -> None:
+    """Persist a sync failure on the linked account (was silently swallowed)."""
+    db.rollback()
+    row = db.query(OFLinkedAccount).filter(OFLinkedAccount.id == linked_id).first()
+    if row is not None:
+        row.last_sync_attempt_at = datetime.utcnow()
+        row.sync_status = LinkedAccountSyncStatus.ERROR.value
+        row.last_sync_error = f"{type(exc).__name__}: {str(exc)[:500]}"
+        db.commit()
+
+
 @router.get("/status")
 async def pluggy_status(
     user_id: str = Depends(get_current_user_from_header),
@@ -719,15 +731,22 @@ async def sync_pluggy_linked_account(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conta Mony associada não encontrada.")
 
     since = date.today() - timedelta(days=30)
-    stats = await _sync_pluggy_account_txs(
-        db,
-        uid=uid,
-        linked=linked,
-        mony_account=mony_acct,
-        pluggy_account_id=linked.external_account_id,
-        is_credit_card=(linked.account_type == AccountType.CREDIT_CARD.value),
-        from_date=since,
-    )
+    try:
+        stats = await _sync_pluggy_account_txs(
+            db,
+            uid=uid,
+            linked=linked,
+            mony_account=mony_acct,
+            pluggy_account_id=linked.external_account_id,
+            is_credit_card=(linked.account_type == AccountType.CREDIT_CARD.value),
+            from_date=since,
+        )
+    except Exception as exc:  # noqa: BLE001
+        _record_sync_error(db, linked.id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Falha ao sincronizar com a Pluggy: {exc}",
+        ) from exc
     db.commit()
     return {
         "linked_account_id": str(linked.id),
@@ -810,6 +829,20 @@ async def pluggy_webhook(
         .filter(OFLinkedAccount.external_item_id == str(item_id), OFLinkedAccount.is_active.is_(True))
         .all()
     )
+    if not linked_rows:
+        logger.warning(
+            "Pluggy webhook for item %s matched no active linked account; "
+            "item may never have been registered in Mony or was deactivated.",
+            str(item_id)[-6:],
+        )
+        return {
+            "received": True,
+            "event": event,
+            "processed": False,
+            "reason": "no_active_linked_account_for_item",
+            "accounts_synced": 0,
+            "new_pending_transactions": 0,
+        }
     synced = 0
     new_pending = 0
     for linked in linked_rows:
@@ -861,6 +894,7 @@ async def pluggy_webhook(
                     logger.warning("Push for OF pending failed: %s", exc)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Pluggy webhook sync failed for linked=%s: %s", linked.id, exc)
+            _record_sync_error(db, linked.id, exc)
     db.commit()
     return {
         "received": True,

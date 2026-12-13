@@ -45,7 +45,7 @@ from database.models import (
     ValuerWatchlistItem,
 )
 from routes.notifications import _sync_smart_alerts
-from routes.open_finance_pluggy import _sync_pluggy_account_txs
+from routes.open_finance_pluggy import _record_sync_error, _sync_pluggy_account_txs
 from routes.recurring import _generate_rule_tx
 from routes.valuer import B3_UNIVERSE
 from services.email_service import (
@@ -302,7 +302,10 @@ async def run_daily_cron(
         report["errors"].append(f"quotes_stage:{exc}")
 
     # 2. Sync Pluggy live linked accounts (last 14 days, 3-layer dedup)
-    if is_pluggy_configured():
+    report["pluggy_configured"] = is_pluggy_configured()
+    if not report["pluggy_configured"]:
+        report["errors"].append("pluggy_not_configured")
+    if report["pluggy_configured"]:
         try:
             linked_rows = (
                 db.query(OFLinkedAccount)
@@ -313,6 +316,7 @@ async def run_daily_cron(
                 .limit(30)
                 .all()
             )
+            report["pluggy_accounts_found"] = len(linked_rows)
             since = today - timedelta(days=14)
             for linked in linked_rows:
                 if not linked.mony_account_id:
@@ -339,6 +343,7 @@ async def run_daily_cron(
                     report["pluggy_txs_deduped"] += stats["skipped_dedup"]
                 except Exception as exc:  # noqa: BLE001
                     report["errors"].append(f"pluggy:{linked.id}:{exc}")
+                    _record_sync_error(db, linked.id, exc)
             db.commit()
         except Exception as exc:  # noqa: BLE001
             db.rollback()
