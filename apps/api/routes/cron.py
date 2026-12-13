@@ -45,7 +45,7 @@ from database.models import (
     ValuerWatchlistItem,
 )
 from routes.notifications import _sync_smart_alerts
-from routes.open_finance_pluggy import _record_sync_error, _sync_pluggy_account_txs
+from routes.open_finance_pluggy import _ensure_mony_account, _record_sync_error, _sync_pluggy_account_txs
 from routes.recurring import _generate_rule_tx
 from routes.valuer import B3_UNIVERSE
 from services.email_service import (
@@ -319,15 +319,7 @@ async def run_daily_cron(
             report["pluggy_accounts_found"] = len(linked_rows)
             since = today - timedelta(days=14)
             for linked in linked_rows:
-                if not linked.mony_account_id:
-                    continue
-                mony_acct = (
-                    db.query(Account)
-                    .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
-                    .first()
-                )
-                if not mony_acct:
-                    continue
+                mony_acct = _ensure_mony_account(db, linked)
                 try:
                     stats = await _sync_pluggy_account_txs(
                         db,
