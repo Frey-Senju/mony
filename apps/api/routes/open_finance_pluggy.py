@@ -222,9 +222,11 @@ def _ensure_mony_account(db: Session, linked: OFLinkedAccount) -> Account:
         name += f" ••••{linked.account_number_last4}"
     acct = (
         db.query(Account)
-        .filter(Account.user_id == linked.user_id, Account.name == name, Account.deleted_at.is_(None))
+        .filter(Account.user_id == linked.user_id, Account.name == name)
         .first()
     )
+    if acct is not None and acct.deleted_at is not None:
+        acct.deleted_at = None  # restore instead of violating uq_accounts_user_name
     if acct is None:
         acct = Account(user_id=linked.user_id, name=name, type=acct_type, balance=Decimal("0"),
                        currency="BRL", is_default=False)
