@@ -1722,6 +1722,7 @@ async def agent_open_finance_reconcile_apply(
         "results": [],
     }
     now = datetime.utcnow()
+    report_created_ids: set[UUID] = set()
 
     for item in payload.items:
         pending = rows[parse_uuid(item.pending_id, "pending_id")]
@@ -1789,16 +1790,38 @@ async def agent_open_finance_reconcile_apply(
             continue
 
         # approve: post the already-occurred transaction with overrides.
+        # The (user_id, external_id, source) unique index also covers
+        # soft-deleted rows, and distinct pendings can share an external_id
+        # (e.g. repeated yield credits). An active pre-existing duplicate
+        # means already posted; a soft-deleted or same-batch duplicate must
+        # not block posting this item, so it is created without external_id
+        # (the pending row keeps the bank-side id for audit).
         dup = (
             db.query(Transaction)
             .filter(
                 Transaction.user_id == uid,
                 Transaction.deleted_at.is_(None),
-                (Transaction.dedup_hash == pending.dedup_hash)
-                | ((Transaction.external_id == pending.external_id) if pending.external_id else False),
+                Transaction.dedup_hash == pending.dedup_hash,
             )
             .first()
         )
+        external_conflict = False
+        if pending.external_id:
+            ext_dup = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.user_id == uid,
+                    Transaction.external_id == pending.external_id,
+                    Transaction.source == "open_finance",
+                )
+                .first()
+            )
+            if ext_dup is not None:
+                if dup is None and ext_dup.deleted_at is None \
+                        and ext_dup.id not in report_created_ids:
+                    dup = ext_dup
+                else:
+                    external_conflict = True
         if dup is not None:
             pending.status = "approved"
             pending.approved_transaction_id = dup.id
@@ -1828,7 +1851,7 @@ async def agent_open_finance_reconcile_apply(
             installment_total=pending.installment_total,
             is_reconciled=True,
             source="open_finance",
-            external_id=pending.external_id,
+            external_id=None if external_conflict else pending.external_id,
             dedup_hash=pending.dedup_hash,
             user_edited=False,
             tags=["open_finance", "reconciled", "paid"],
@@ -1853,6 +1876,7 @@ async def agent_open_finance_reconcile_apply(
         ))
         pending.status = "approved"
         pending.approved_transaction_id = tx.id
+        report_created_ids.add(tx.id)
         report["approved_created"] += 1
         report["results"].append(
             {"pending_id": str(pending.id), "action": item.action,

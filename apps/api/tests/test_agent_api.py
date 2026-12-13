@@ -527,3 +527,42 @@ def test_agent_reconcile_apply_approved_reconciliation(client: TestClient, db_se
         json=payload,
     )
     assert denied.status_code == 403
+
+
+def test_agent_reconcile_apply_shared_or_deleted_external_id(client: TestClient, db_session):
+    """Regression: unique (user, external_id, source) covers soft-deleted rows
+    and distinct pendings can share an external_id; neither may 500 the batch."""
+    from datetime import datetime
+
+    headers = _auth(client, "agent_reconcile_ext@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "Bradesco", "type": "checking", "balance": 0})
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_reconcile_ext@example.com").first()
+    db_session.add(Transaction(
+        id=uuid4(), user_id=user.id, account_id=account_id,
+        type=TransactionType.INCOME, amount=Decimal("0.01"),
+        description="RENDIMENTO ANTIGO", transaction_date=date(2026, 11, 1),
+        source="open_finance", external_id="shared-ext", deleted_at=datetime.utcnow(),
+    ))
+    rows = []
+    for i in range(2):
+        row = OFPendingTransaction(
+            id=uuid4(), user_id=user.id, linked_account_id=None,
+            mony_account_id=account_id, external_id="shared-ext",
+            dedup_hash=f"shared-hash-{i}", type=TransactionType.INCOME,
+            amount=Decimal("0.01"), description="RENTAB.INVEST",
+            transaction_date=date(2026, 11, 10 + i), status="pending",
+        )
+        rows.append(row)
+        db_session.add(row)
+    db_session.commit()
+    key = _make_key(client, headers, AGENT_SCOPES)
+    r = client.post(
+        "/agent/v1/open-finance/reconcile-apply",
+        headers={"Authorization": f"Bearer {key}", "Idempotency-Key": "rec-ext-1"},
+        json={"items": [{"pending_id": str(r.id), "action": "approve",
+                         "category_name": "Economia/ Investimento"} for r in rows]},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["approved_created"] == 2
+    assert r.json()["remaining_pending"] == []
