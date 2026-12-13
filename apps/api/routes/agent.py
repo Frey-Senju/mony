@@ -494,7 +494,11 @@ async def agent_digest(
         .filter(
             Transaction.user_id == uid,
             Transaction.type == TransactionType.EXPENSE,
-            Transaction.transaction_date >= month_start,
+            (Transaction.statement_month == today.strftime("%Y-%m"))
+            | (
+                (Transaction.statement_month.is_(None))
+                & (Transaction.transaction_date >= month_start)
+            ),
             Transaction.deleted_at.is_(None),
         )
         .group_by(Category.name)
@@ -1516,10 +1520,31 @@ async def agent_sheet_mirror(
         month_key = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
         present_counter[(_normalize_text(tx.description), str(Decimal(str(tx.amount)).quantize(Decimal("0.01"))), month_key)] += 1
 
+    claimed_ids: set[UUID] = set()
     for item in payload.transactions:
         category = _resolve_category(db, uid, item.category_name) if item.category_name else None
         account = _resolve_account(db, uid, item.account_name)
         tx = by_external.get(item.external_id)
+        if tx is None and item.statement_month:
+            # Calibration rows imported earlier from the sheet carry no
+            # external_id and may hold stale amounts. Claim the matching
+            # row (description + statement month + installment) and update
+            # it in place instead of double-counting December.
+            candidates = [
+                row for row in existing_txs
+                if row.id not in claimed_ids
+                and row.source in ("spreadsheet", "sheet_mirror")
+                and row.statement_month == item.statement_month
+                and _normalize_text(row.description) == _normalize_text(item.description)
+                and (item.installment_number is None or row.installment_number in (None, item.installment_number))
+            ]
+            if candidates:
+                tx = min(candidates, key=lambda row: abs(Decimal(str(row.amount)) - item.amount))
+                tx.external_id = item.external_id
+                tx.source = "sheet_mirror"
+                by_external[item.external_id] = tx
+        if tx is not None:
+            claimed_ids.add(tx.id)
         if tx is None:
             month_key = item.statement_month or item.transaction_date.strftime("%Y-%m")
             present_key = (_normalize_text(item.description), str(item.amount.quantize(Decimal("0.01"))), month_key)
@@ -1584,5 +1609,86 @@ async def agent_sheet_mirror(
            action="sheet_mirror_sync", new_values=report, idempotency_key=idempotency_key)
     _record_operation(db, actor, key=idempotency_key, operation="sheet_mirror_sync",
                       payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
+# ---------------------------------------------------------------------------
+# POST /agent/v1/open-finance/sync — agent-triggered Pluggy sync
+#
+# Webhook/cron are the automatic paths, but when they silently stop the
+# agent needs a legitimate way to pull now. New transactions only enter
+# the approval queue; nothing is posted or paid.
+# ---------------------------------------------------------------------------
+
+
+class OpenFinanceSyncRequest(BaseModel):
+    lookback_days: int = Field(default=45, ge=1, le=120)
+
+
+@router.post("/open-finance/sync")
+async def agent_open_finance_sync(
+    payload: OpenFinanceSyncRequest,
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not is_pluggy_configured():
+        raise HTTPException(status_code=503, detail="Pluggy não configurado no servidor.")
+    from routes.open_finance_pluggy import _record_sync_error, _sync_pluggy_account_txs
+
+    uid = actor.user_id
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid, OFLinkedAccount.provider == "pluggy",
+                OFLinkedAccount.is_active.is_(True))
+        .all()
+    )
+    since = date.today() - timedelta(days=payload.lookback_days)
+    report: dict[str, Any] = {
+        "accounts_found": len(linked_rows), "accounts_synced": 0,
+        "new_pending_transactions": 0, "skipped_dedup": 0, "reconciled": 0,
+        "errors": [],
+    }
+    for linked in linked_rows:
+        if not linked.mony_account_id:
+            report["errors"].append(f"linked:{linked.id}:sem conta Mony vinculada")
+            continue
+        mony_acct = (
+            db.query(Account)
+            .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
+            .first()
+        )
+        if not mony_acct:
+            report["errors"].append(f"linked:{linked.id}:conta Mony não encontrada")
+            continue
+        try:
+            stats = await _sync_pluggy_account_txs(
+                db, uid=uid, linked=linked, mony_account=mony_acct,
+                pluggy_account_id=linked.external_account_id,
+                is_credit_card=(linked.account_type == AccountType.CREDIT_CARD.value),
+                from_date=since,
+            )
+            db.commit()
+            report["accounts_synced"] += 1
+            report["new_pending_transactions"] += stats["inserted"]
+            report["skipped_dedup"] += stats["skipped_dedup"]
+            report["reconciled"] += stats["reconciled"]
+        except Exception as exc:  # noqa: BLE001
+            _record_sync_error(db, linked.id, exc)
+            report["errors"].append(f"linked:{linked.id}:{type(exc).__name__}: {str(exc)[:300]}")
+    job = OFSyncJob(
+        user_id=uid, status="completed" if not report["errors"] else "failed",
+        trigger="agent", accounts_queued=len(linked_rows),
+        accounts_processed=report["accounts_synced"],
+        transactions_inserted=report["new_pending_transactions"],
+        transactions_skipped=report["skipped_dedup"] + report["reconciled"],
+        error_message="; ".join(report["errors"])[:1000] or None,
+        started_at=datetime.utcnow(), finished_at=datetime.utcnow(),
+    )
+    db.add(job)
+    _audit(db, actor, entity_type="open_finance", entity_id=None,
+           action="open_finance_agent_sync", new_values=report)
     db.commit()
     return report
