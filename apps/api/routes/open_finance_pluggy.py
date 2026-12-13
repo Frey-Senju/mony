@@ -194,6 +194,47 @@ def _get_or_create_institution(db: Session, connector_id: str, name: str, logo_u
     return inst
 
 
+def _ensure_mony_account(db: Session, linked: OFLinkedAccount) -> Account:
+    """Return the Mony account for a linked OF account, recreating it if gone.
+
+    Root cause of the Nov/Dec stall: linked rows pointed at a Mony account
+    that had been deleted, so cron/webhook silently skipped every sync.
+    """
+    if linked.mony_account_id:
+        acct = (
+            db.query(Account)
+            .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
+            .first()
+        )
+        if acct:
+            return acct
+    type_map = {
+        "checking": AccountType.CHECKING,
+        "savings": AccountType.SAVINGS,
+        "credit_card": AccountType.CREDIT_CARD,
+    }
+    acct_type = type_map.get(linked.account_type or "", AccountType.CHECKING)
+    label = {"checking": "Conta corrente", "savings": "Poupança", "credit_card": "Cartão"}.get(
+        linked.account_type or "", "Conta"
+    )
+    name = f"{linked.institution_name or 'Open Finance'} {label}"
+    if linked.account_number_last4:
+        name += f" ••••{linked.account_number_last4}"
+    acct = (
+        db.query(Account)
+        .filter(Account.user_id == linked.user_id, Account.name == name, Account.deleted_at.is_(None))
+        .first()
+    )
+    if acct is None:
+        acct = Account(user_id=linked.user_id, name=name, type=acct_type, balance=Decimal("0"),
+                       currency="BRL", is_default=False)
+        db.add(acct)
+        db.flush()
+    linked.mony_account_id = acct.id
+    db.commit()
+    logger.warning("OF linked %s relinked to Mony account %s (%s)", linked.id, acct.id, name)
+    return acct
+
 async def _sync_pluggy_account_txs(
     db: Session,
     *,
@@ -720,15 +761,7 @@ async def sync_pluggy_linked_account(
     if not linked:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conta vinculada não encontrada.")
 
-    mony_acct = (
-        db.query(Account)
-        .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
-        .first()
-        if linked.mony_account_id
-        else db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).first()
-    )
-    if not mony_acct:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conta Mony associada não encontrada.")
+    mony_acct = _ensure_mony_account(db, linked)
 
     since = date.today() - timedelta(days=30)
     try:
@@ -846,11 +879,7 @@ async def pluggy_webhook(
     synced = 0
     new_pending = 0
     for linked in linked_rows:
-        if not linked.mony_account_id:
-            continue
-        mony_acct = db.query(Account).filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None)).first()
-        if not mony_acct:
-            continue
+        mony_acct = _ensure_mony_account(db, linked)
         try:
             stats = await _sync_pluggy_account_txs(
                 db,

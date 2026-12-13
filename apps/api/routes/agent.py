@@ -1636,7 +1636,7 @@ async def agent_open_finance_sync(
     ensure_agent_schema(db)
     if not is_pluggy_configured():
         raise HTTPException(status_code=503, detail="Pluggy não configurado no servidor.")
-    from routes.open_finance_pluggy import _record_sync_error, _sync_pluggy_account_txs
+    from routes.open_finance_pluggy import _ensure_mony_account, _record_sync_error, _sync_pluggy_account_txs
 
     uid = actor.user_id
     linked_rows = (
@@ -1652,17 +1652,7 @@ async def agent_open_finance_sync(
         "errors": [],
     }
     for linked in linked_rows:
-        if not linked.mony_account_id:
-            report["errors"].append(f"linked:{linked.id}:sem conta Mony vinculada")
-            continue
-        mony_acct = (
-            db.query(Account)
-            .filter(Account.id == linked.mony_account_id, Account.deleted_at.is_(None))
-            .first()
-        )
-        if not mony_acct:
-            report["errors"].append(f"linked:{linked.id}:conta Mony não encontrada")
-            continue
+        mony_acct = _ensure_mony_account(db, linked)
         try:
             stats = await _sync_pluggy_account_txs(
                 db, uid=uid, linked=linked, mony_account=mony_acct,
