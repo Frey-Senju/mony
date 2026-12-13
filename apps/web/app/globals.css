@@ -814,3 +814,17 @@ main > * {
     padding-left: 0 !important;
   }
 }
+
+/* ─── Mobile PWA (< lg): legibilidade e alvos de toque ─── */
+@media (max-width: 1023px) {
+  /* 16px evita o zoom automático do iOS ao focar campos */
+  .input-base,
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

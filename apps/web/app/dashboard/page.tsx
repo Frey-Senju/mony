@@ -39,6 +39,7 @@ import { useCategories } from '@/hooks/useCategories'
 import { useBudgets } from '@/hooks/useBudgets'
 import { exportToCSV, exportToJSON, exportToHTML } from '@/utils/export'
 import { useAuth } from '@/stores/auth/useAuth'
+import { MobileHome } from '@/components/mobile/MobileHome'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -533,9 +534,26 @@ function DashboardContent() {
 
   return (
     <div className="min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Glass Hero Header */}
-        <header className="glass-panel flex flex-col gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-8 space-y-4 lg:space-y-8">
+        {/* Início mobile enxuto (< lg): saldo/contas, gasto vs teto, sobra,
+            vencimentos, pendências e atalhos — mesmos dados do desktop */}
+        <MobileHome
+          token={accessToken}
+          userName={user?.full_name}
+          greeting={greeting}
+          monthLabel={allMonthsMode ? 'Todos os meses' : formatYearMonthLabel(selectedMonth)}
+          onPrevMonth={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
+          onNextMonth={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
+          accounts={accounts}
+          currentBalance={currentBalance}
+          totalSpent={totalSpent}
+          totalIncome={totalIncome}
+          budgets={budgets}
+          refreshKey={refreshKey}
+        />
+
+        {/* Glass Hero Header (desktop) */}
+        <header className="glass-panel hidden lg:flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="flex items-center flex-wrap gap-2.5">
@@ -861,12 +879,14 @@ function DashboardContent() {
           </div>
         )}
 
-        <SetupChecklist token={accessToken} budgetsCount={budgets.length} />
-        {accounts.length > 0 && <OnboardingChecklist token={accessToken} />}
+        <div className="hidden lg:block space-y-8">
+          <SetupChecklist token={accessToken} budgetsCount={budgets.length} />
+          {accounts.length > 0 && <OnboardingChecklist token={accessToken} />}
+        </div>
 
         {/* Summary Cards */}
         {visibleWidgets.summary && (
-        <section aria-labelledby="summary-heading">
+        <section aria-labelledby="summary-heading" className="hidden lg:block">
           <div className="flex items-center justify-between mb-4">
             <h2 id="summary-heading" className="text-lg font-semibold text-slate-900 dark:text-white">
               Resumo de {formatYearMonthLabel(selectedMonth)}
@@ -898,11 +918,15 @@ function DashboardContent() {
         )}
 
         {/* Next 7 Days Compact Widget */}
-        {visibleWidgets.next7d && <Next7DaysWidget token={accessToken} refreshKey={refreshKey} />}
+        {visibleWidgets.next7d && (
+          <div className="hidden lg:block">
+            <Next7DaysWidget token={accessToken} refreshKey={refreshKey} />
+          </div>
+        )}
 
         {/* Installment Future Commitment Forecast */}
         {visibleWidgets.installments && (
-        <section aria-labelledby="installments-heading">
+        <section aria-labelledby="installments-heading" className="hidden lg:block">
           <h2 id="installments-heading" className="sr-only">
             Projeção de Parcelas Futuras
           </h2>
@@ -917,7 +941,7 @@ function DashboardContent() {
 
         {/* Charts (100% Liquid Glass + real 12-month annual series + interactive Donut) */}
         {visibleWidgets.charts && (
-        <section aria-labelledby="charts-heading">
+        <section aria-labelledby="charts-heading" className="hidden lg:block">
           <h2 id="charts-heading" className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
             Análise Financeira
           </h2>
@@ -939,7 +963,7 @@ function DashboardContent() {
         )}
 
         {/* Transaction Spreadsheet (All rows on 1 page · Separated Income/Expenses · Click-anywhere inline edit) */}
-        <section ref={spreadsheetRef} aria-labelledby="transactions-heading" className="space-y-4">
+        <section ref={spreadsheetRef} aria-labelledby="transactions-heading" className="hidden lg:block space-y-4">
           {(() => {
             const activeAdvancedCount = [
               filters.accountId,
@@ -1152,7 +1176,7 @@ function DashboardContent() {
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Voltar ao topo"
-          className="fixed bottom-20 lg:bottom-6 left-4 lg:left-auto lg:right-6 z-30 liquid-btn liquid-btn-glass p-2.5 rounded-full shadow-lg no-print"
+          className="fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-4 lg:left-auto lg:right-6 z-30 liquid-btn liquid-btn-glass min-w-[44px] min-h-[44px] grid place-items-center rounded-full shadow-lg no-print"
         >
           <ArrowUp className="w-4 h-4" aria-hidden="true" />
         </button>

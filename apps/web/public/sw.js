@@ -1,4 +1,5 @@
-const CACHE_NAME = 'mony-static-v2';
+const CACHE_NAME = 'mony-static-v3';
+const SHELL_CACHE = 'mony-shell-v3';
 const PRECACHE_URLS = ['/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -10,7 +11,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys.filter((k) => k !== CACHE_NAME && k !== SHELL_CACHE).map((k) => caches.delete(k))
+      )
     ).then(() => self.clients.claim())
   );
 });
@@ -26,6 +29,34 @@ self.addEventListener('fetch', (event) => {
   if (PRECACHE_URLS.includes(url.pathname)) {
     event.respondWith(
       caches.match(req).then((cached) => cached || fetch(req))
+    );
+    return;
+  }
+
+  // Navegação: rede primeiro (dados sempre frescos), com cópia do shell
+  // para abrir o app instalado mesmo offline. API nunca é cacheada.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put('/dashboard', copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches
+            .match('/dashboard')
+            .then(
+              (cached) =>
+                cached ||
+                new Response(
+                  '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mony offline</title><body style="font-family:system-ui;padding:2rem"><h1>Mony</h1><p>Você está offline. Reconecte para ver seus dados atualizados.</p></body></html>',
+                  { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+                )
+            )
+        )
     );
     return;
   }

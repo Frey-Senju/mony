@@ -9,7 +9,10 @@
   "background_color": "#dcebff",
   "theme_color": "#0071E3",
   "lang": "pt-BR",
-  "categories": ["finance", "productivity"],
+  "categories": [
+    "finance",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -31,16 +34,53 @@
   ],
   "shortcuts": [
     {
-      "name": "Importar Recibo / Fatura (IA)",
-      "short_name": "Escanear Recibo",
-      "url": "/dashboard?ai=import",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "name": "Pendências Open Finance",
+      "short_name": "Pendências",
+      "url": "/dashboard/pendencias",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
-      "name": "Contas Fixas & Recorrentes",
-      "short_name": "Recorrentes",
-      "url": "/dashboard/recurring",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "name": "Novo lançamento / escanear recibo",
+      "short_name": "Escanear",
+      "url": "/dashboard?ai=import",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Lançamentos do mês",
+      "short_name": "Lançamentos",
+      "url": "/dashboard/lancamentos",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Limites mensais",
+      "short_name": "Limites",
+      "url": "/dashboard/budgets",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
+  ],
+  "id": "/dashboard",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
   ]
 }

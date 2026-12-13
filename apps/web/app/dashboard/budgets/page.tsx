@@ -207,7 +207,7 @@ function BudgetsContent() {
           </span>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Budgets Inteligentes
+              Limites & Budgets
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               Limites mensais por categoria com sugestões proativas da Mony IA baseadas na sua renda média e histórico real.

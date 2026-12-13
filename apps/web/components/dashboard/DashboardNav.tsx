@@ -34,6 +34,10 @@ import {
   Eye,
   EyeOff,
   Keyboard,
+  Home,
+  Clock,
+  ListOrdered,
+  MoreHorizontal,
 } from 'lucide-react'
 import { useAppearance } from '@/app/_theme/provider'
 import { useAuth } from '@/stores/auth/useAuth'
@@ -75,8 +79,10 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/dashboard/accounts', label: 'Contas', testId: 'nav-accounts', icon: <Wallet className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
       { href: '/dashboard/cards', label: 'Cartões', testId: 'nav-cards', icon: <CreditCard className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
+      { href: '/dashboard/pendencias', label: 'Pendências', testId: 'nav-pendencias', badgeKey: 'openfinance', icon: <Clock className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
+      { href: '/dashboard/lancamentos', label: 'Lançamentos', testId: 'nav-lancamentos', icon: <ListOrdered className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
       { href: '/dashboard/recurring', label: 'Recorrentes', testId: 'nav-recurring', badgeKey: 'recurring', icon: <Repeat className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
-      { href: '/dashboard/budgets', label: 'Budgets', testId: 'nav-budgets', icon: <PieChart className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
+      { href: '/dashboard/budgets', label: 'Limites', testId: 'nav-budgets', icon: <PieChart className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
       { href: '/dashboard/workspaces', label: 'Casal, PJ & KM', testId: 'nav-workspaces', icon: <UserCircle className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> },
     ],
   },
@@ -174,6 +180,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY)
       if (saved === 'true') setCollapsed(true)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  // Deep link ?ai=import|chat (atalhos do PWA) + evento global de qualquer tela
+  // (ex.: "Escanear" no Início mobile e em Lançamentos, sem remontar o shell).
+  useEffect(() => {
+    try {
       const params = new URLSearchParams(window.location.search)
       const aiParam = params.get('ai')
       if (aiParam === 'import' || aiParam === 'chat') {
@@ -181,8 +196,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         setAiOpen(true)
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
+  }, [pathname])
+
+  useEffect(() => {
+    const onOpenAi = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab
+      setAiTab(tab === 'import' ? 'import' : 'chat')
+      setAiOpen(true)
+    }
+    window.addEventListener('mony:open-ai', onOpenAi)
+    return () => window.removeEventListener('mony:open-ai', onOpenAi)
   }, [])
 
   // Dynamic browser tab title for all workspace routes
@@ -269,7 +294,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           aria-label={iconOnly ? item.label : undefined}
           title={iconOnly ? item.label : undefined}
           className={`group relative flex items-center rounded-2xl text-sm font-medium transition-all duration-200 ${
-            iconOnly ? 'justify-center p-2.5' : 'justify-between gap-2 px-3 py-2'
+            iconOnly
+              ? 'justify-center p-2.5'
+              : isMobile
+                ? 'justify-between gap-2 px-3 min-h-[48px]'
+                : 'justify-between gap-2 px-3 py-2'
           } ${
             active
               ? 'liquid-nav-active'
@@ -421,14 +450,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         {/* Top Floating Action Bar */}
-        <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 pt-4 pb-2 no-print">
+        <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 pb-2 no-print pt-[max(1rem,env(safe-area-inset-top))]">
           <div className="max-w-7xl mx-auto glass-chrome rounded-2xl px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
             {/* Left: Mobile menu + Command Palette trigger */}
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="liquid-btn liquid-btn-glass lg:hidden p-2 rounded-xl shrink-0"
+                className="liquid-btn liquid-btn-glass lg:hidden min-w-[44px] min-h-[44px] grid place-items-center rounded-xl shrink-0"
                 aria-label="Abrir menu de navegação"
                 aria-expanded={mobileOpen}
               >
@@ -473,7 +502,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 aria-pressed={settings.privacyMode}
                 aria-label={settings.privacyMode ? 'Mostrar valores R$' : 'Ocultar valores R$ (Modo Privacidade)'}
                 title="Modo Privacidade (Shift+P)"
-                className={`liquid-btn liquid-btn-glass p-2 rounded-xl transition ${
+                className={`liquid-btn liquid-btn-glass min-w-[44px] min-h-[44px] grid place-items-center rounded-xl transition ${
                   settings.privacyMode
                     ? 'text-amber-600 dark:text-amber-400 ring-1 ring-amber-400/50'
                     : 'text-slate-600 dark:text-slate-300'
@@ -502,7 +531,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => openAI('import')}
                 data-testid="open-ai-import"
-                className="liquid-btn liquid-btn-glass inline-flex items-center gap-2 px-2.5 sm:px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium"
+                className="liquid-btn liquid-btn-glass inline-flex items-center gap-2 px-2.5 sm:px-3.5 min-h-[44px] rounded-full text-xs sm:text-sm font-medium"
                 title="Anexar fatura, extrato, boleto ou PIX para análise automática"
               >
                 <Paperclip className="w-4 h-4 text-primary-600" aria-hidden="true" />
@@ -513,7 +542,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => openAI('chat')}
                 data-testid="open-ai-chat"
-                className="liquid-btn liquid-btn-primary inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
+                className="liquid-btn liquid-btn-primary inline-flex items-center gap-1.5 px-2.5 sm:px-4 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Mony IA</span>
@@ -523,70 +552,121 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content (padded bottom for mobile nav bar) */}
-        <main id="main-content" className="flex-1 pb-24 lg:pb-6">
+        <main id="main-content" className="flex-1 pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-6">
           {children}
         </main>
       </div>
 
-      {/* Native Mobile Bottom Navigation Bar (PWA) */}
+      {/* Mobile Bottom Navigation (PWA): Início, Pendências, Lançamentos, Limites, Mais */}
       <nav
-        aria-label="Navegação rápida móvel"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-3 pt-1 no-print pointer-events-none"
+        aria-label="Navegação principal móvel"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pt-1 no-print pointer-events-none pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        <div className="pointer-events-auto glass-chrome rounded-2xl px-2 py-1.5 grid grid-cols-5 items-center shadow-xl border border-white/60 dark:border-white/15">
-          <Link
-            href="/dashboard"
-            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-semibold ${
-              pathname === '/dashboard' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <LayoutDashboard className="w-5 h-5" aria-hidden="true" />
-            <span>Início</span>
-          </Link>
-          <Link
-            href="/dashboard/cashflow"
-            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-semibold ${
-              pathname?.startsWith('/dashboard/cashflow') ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Table2 className="w-5 h-5" aria-hidden="true" />
-            <span>Planilha</span>
-          </Link>
+        <div className="pointer-events-auto glass-chrome rounded-2xl px-1.5 py-1.5 grid grid-cols-5 items-stretch shadow-xl border border-white/60 dark:border-white/15">
+          {(
+            [
+              {
+                href: '/dashboard',
+                label: 'Início',
+                testId: 'mobile-tab-inicio',
+                icon: <Home className="w-5 h-5" aria-hidden="true" />,
+                active: pathname === '/dashboard',
+                badge: 0,
+              },
+              {
+                href: '/dashboard/pendencias',
+                label: 'Pendências',
+                testId: 'mobile-tab-pendencias',
+                icon: <Clock className="w-5 h-5" aria-hidden="true" />,
+                active: Boolean(pathname?.startsWith('/dashboard/pendencias')),
+                badge: badges.openfinance,
+              },
+              {
+                href: '/dashboard/lancamentos',
+                label: 'Lançamentos',
+                testId: 'mobile-tab-lancamentos',
+                icon: <ListOrdered className="w-5 h-5" aria-hidden="true" />,
+                active: Boolean(pathname?.startsWith('/dashboard/lancamentos')),
+                badge: 0,
+              },
+              {
+                href: '/dashboard/budgets',
+                label: 'Limites',
+                testId: 'mobile-tab-limites',
+                icon: <PieChart className="w-5 h-5" aria-hidden="true" />,
+                active: Boolean(pathname?.startsWith('/dashboard/budgets')),
+                badge: 0,
+              },
+            ] as const
+          ).map((tab) => (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              data-testid={tab.testId}
+              aria-current={tab.active ? 'page' : undefined}
+              aria-label={
+                tab.badge > 0 ? `${tab.label}, ${tab.badge} pendência(s)` : tab.label
+              }
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[52px] px-0 py-1 rounded-xl text-[9.5px] min-[400px]:text-[10px] leading-tight font-semibold text-center tracking-tight ${
+                tab.active
+                  ? 'liquid-nav-active text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {tab.icon}
+              <span className="max-w-full whitespace-nowrap">{tab.label}</span>
+              {tab.badge > 0 && (
+                <span
+                  className="absolute top-0.5 right-1.5 min-w-[18px] px-1 py-px rounded-full text-[10px] font-bold bg-amber-500 text-white"
+                  aria-hidden="true"
+                >
+                  {tab.badge > 99 ? '99+' : tab.badge}
+                </span>
+              )}
+            </Link>
+          ))}
           <button
             type="button"
-            onClick={() => openAI('chat')}
-            aria-label="Abrir Mony IA e lançamento por voz"
-            className="flex flex-col items-center justify-center -mt-5"
-          >
-            <span
-              className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-lg"
-              style={{ background: 'var(--accent)' }}
-            >
-              <Sparkles className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 mt-0.5">IA</span>
-          </button>
-          <Link
-            href="/dashboard/calendar"
-            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-semibold ${
-              pathname?.startsWith('/dashboard/calendar') ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'
+            onClick={() => setMobileOpen(true)}
+            data-testid="mobile-tab-mais"
+            aria-label="Mais opções e todas as telas"
+            aria-expanded={mobileOpen}
+            aria-current={
+              pathname &&
+              ![
+                '/dashboard',
+                '/dashboard/pendencias',
+                '/dashboard/lancamentos',
+                '/dashboard/budgets',
+              ].some((h) =>
+                h === '/dashboard' ? pathname === h : pathname.startsWith(h)
+              )
+                ? 'page'
+                : undefined
+            }
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[52px] px-0 py-1 rounded-xl text-[9.5px] min-[400px]:text-[10px] leading-tight font-semibold tracking-tight ${
+              pathname &&
+              ![
+                '/dashboard',
+                '/dashboard/pendencias',
+                '/dashboard/lancamentos',
+                '/dashboard/budgets',
+              ].some((h) =>
+                h === '/dashboard' ? pathname === h : pathname.startsWith(h)
+              )
+                ? 'liquid-nav-active text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            <Calendar className="w-5 h-5" aria-hidden="true" />
-            <span>Agenda</span>
-          </Link>
-          <Link
-            href="/dashboard/ai-review"
-            className={`relative flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-semibold ${
-              pathname?.startsWith('/dashboard/ai-review') ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            <span>Revisão</span>
-            {badges.ai > 0 && (
-              <span className="absolute top-0.5 right-3 w-2 h-2 rounded-full bg-violet-600" />
+            <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+            <span>Mais</span>
+            {badges.ai + badges.recurring > 0 && (
+              <span
+                className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-violet-600"
+                aria-hidden="true"
+              />
             )}
-          </Link>
+          </button>
         </div>
       </nav>
 
@@ -605,7 +685,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Fechar menu"
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -642,7 +722,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </ul>
             </nav>
 
-            <div className="p-3 border-t border-white/40 dark:border-white/10">
+            <div className="p-3 border-t border-white/40 dark:border-white/10 space-y-1">
+              <PwaInstallPrompt />
               <button
                 type="button"
                 onClick={() => {

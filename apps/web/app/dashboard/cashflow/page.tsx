@@ -612,7 +612,61 @@ function CashflowContent() {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile: um cartão por mês, sem rolagem horizontal */}
+        <ul className="lg:hidden divide-y divide-white/30 dark:divide-white/5" aria-label="Cashflow mês a mês">
+          {(data?.months || []).map((m) => (
+            <li key={m.month}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedYm(m.ym)
+                  setSelectedCategory(null)
+                }}
+                aria-label={`Ver lançamentos de ${m.label}`}
+                className="w-full text-left px-4 py-3 min-h-[56px]"
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-white">{m.label}</span>
+                  <span
+                    className={`font-bold tabular-nums money-value ${
+                      m.net >= 0
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {brl(m.net)}
+                  </span>
+                </span>
+                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="money-value">Ganhos {brl(m.income)}</span>
+                  <span className="money-value">Gastos {brl(m.expenses)} ({pct(m.expense_ratio_pct)})</span>
+                  <span className="money-value">Acumulado {brl(m.cumulative_net)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+          {stats && (
+            <li className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <p className="money-value">
+                <strong className="text-slate-900 dark:text-white">Média:</strong> ganhos{' '}
+                {brl(stats.avg_income)} · gastos {brl(stats.avg_expenses)} · sobra{' '}
+                {brl(stats.avg_net)}
+              </p>
+              <p className="money-value">
+                <strong className="text-slate-900 dark:text-white">Mediana:</strong> ganhos{' '}
+                {brl(stats.median_income)} · gastos {brl(stats.median_expenses)} · sobra{' '}
+                {brl(stats.median_net)}
+              </p>
+              <p className="money-value">
+                <strong className="text-slate-900 dark:text-white">Total anual:</strong> ganhos{' '}
+                {brl(stats.total_income)} · gastos {brl(stats.total_expenses)} · sobra{' '}
+                {brl(stats.total_net)}
+              </p>
+            </li>
+          )}
+        </ul>
+
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-white/45 dark:bg-white/5 border-b border-white/40 dark:border-white/10 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -711,7 +765,65 @@ function CashflowContent() {
             Nenhuma despesa registrada em {year}. Importe uma fatura pela Mony IA ou cadastre transações para preencher sua matriz anual!
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile: maiores categorias de cada mês (matriz completa no desktop) */}
+          <ul className="lg:hidden divide-y divide-white/30 dark:divide-white/5" aria-label="Gastos por categoria e mês">
+            {data.months.map((m) => {
+              const top = Object.entries(m.by_category)
+                .filter(([, v]) => v > 0)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5)
+              return (
+                <li key={m.month} className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedYm(m.ym)
+                      setSelectedCategory(null)
+                    }}
+                    aria-label={`Ver lançamentos de ${m.label}`}
+                    className="w-full flex items-baseline justify-between gap-2 min-h-[44px] text-left"
+                  >
+                    <span className="font-semibold text-slate-900 dark:text-white">{m.label}</span>
+                    <span className="font-bold tabular-nums money-value text-slate-900 dark:text-white">
+                      {brl(m.expenses)}
+                    </span>
+                  </button>
+                  {top.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Sem gastos no mês.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {top.map(([cat, val]) => (
+                        <li key={cat}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedYm(m.ym)
+                              setSelectedCategory(cat)
+                            }}
+                            aria-label={`Ver ${cat} em ${m.label}`}
+                            className="w-full flex items-center justify-between gap-2 min-h-[44px] text-sm text-left"
+                          >
+                            <span className="inline-flex items-center gap-1.5 min-w-0 text-slate-700 dark:text-slate-200">
+                              <span aria-hidden="true">
+                                {catMetaByName[cat.toLowerCase()]?.icon || '🏷️'}
+                              </span>
+                              <span className="truncate">{cat}</span>
+                            </span>
+                            <span className="tabular-nums money-value font-medium text-slate-900 dark:text-white">
+                              {brl(val)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-white/45 dark:bg-white/5 border-b border-white/40 dark:border-white/10 uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -844,6 +956,7 @@ function CashflowContent() {
               )}
             </table>
           </div>
+          </>
         )}
       </section>
 

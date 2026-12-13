@@ -93,23 +93,30 @@ export function BudgetCard({
           <button
             type="button"
             onClick={() => onEdit(budget)}
-            className="p-1.5 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition-colors"
-            aria-label="Editar budget"
+            className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition-colors"
+            aria-label={`Editar limite de ${budget.category}`}
           >
             <Pencil className="w-4 h-4 text-slate-500 dark:text-slate-300" />
           </button>
           <button
             type="button"
             onClick={() => onDelete(budget.id)}
-            className="p-1.5 rounded-xl hover:bg-rose-500/15 transition-colors"
-            aria-label="Excluir budget"
+            className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-rose-500/15 transition-colors"
+            aria-label={`Excluir limite de ${budget.category}`}
           >
             <Trash2 className="w-4 h-4 text-rose-500" />
           </button>
         </div>
       </div>
 
-      <div className="w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden">
+      <div
+        className="w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden"
+        role="progressbar"
+        aria-valuenow={Math.round(pct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${budget.category}: ${Math.round(pct)}% do limite utilizado`}
+      >
         <div
           className={`${color.bar} h-full rounded-full transition-all duration-500 ease-out`}
           style={{ width: `${pct}%` }}
