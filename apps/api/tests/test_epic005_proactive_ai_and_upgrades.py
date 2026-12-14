@@ -216,3 +216,48 @@ def test_stories_53_54_55_56_57_58_proactive_ai_recurrences_budgets_cards_audit_
     finally:
         db.close()
         app.dependency_overrides.clear()
+
+
+def test_accounts_audit_survives_card_over_75pct_limit_usage():
+    """Regression: run_proactive_review crashed with AttributeError
+    ('CreditCard' object has no attribute 'best_buy_day') whenever a card
+    reached >=75% limit usage, taking GET /accounts/audit (and, via the
+    coupled frontend fetch, the whole accounts page) down with a 500."""
+    client, db, user, acct_brad, acct_xp, acct_cc, headers = _make_client()
+    try:
+        today = date.today()
+        card = CreditCard(
+            user_id=user.id,
+            account_id=acct_cc.id,
+            name="Cartão Quase Estourado",
+            brand="visa",
+            credit_limit=1000,
+            closing_day=28,
+            due_day=17,
+        )
+        db.add(card)
+        db.add(
+            Transaction(
+                user_id=user.id,
+                account_id=acct_cc.id,
+                type=TransactionType.EXPENSE,
+                amount=900.00,
+                description="Compra grande no cartão",
+                transaction_date=today,
+                statement_month=today.strftime("%Y-%m"),
+                payment_method="credit_card",
+            )
+        )
+        db.commit()
+
+        audit = client.get("/accounts/audit", headers=headers)
+        assert audit.status_code == 200, audit.text
+        assert audit.json()["accounts_total"] >= 3
+
+        sugs = client.get("/ai/suggestions", headers=headers)
+        assert sugs.status_code == 200
+        reasons = " ".join(s.get("reason") or "" for s in sugs.json()["items"])
+        assert "comprometeu R$ 900,00 do limite" in reasons and "até o dia 29" in reasons
+    finally:
+        db.close()
+        app.dependency_overrides.clear()

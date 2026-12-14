@@ -111,25 +111,28 @@ function AccountsContent() {
     setLoading(true)
     setError(null)
     try {
-      const [res, auditRes] = await Promise.all([
-        fetch(`${API_URL}/accounts`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API_URL}/accounts/audit`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ])
+      const res = await fetch(`${API_URL}/accounts`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
       if (!res.ok) throw new Error('Falha ao carregar contas')
       const data = await res.json()
       setAccounts(Array.isArray(data) ? data : data.items ?? [])
-      if (auditRes.ok) {
-        const auditData = await auditRes.json()
-        setAudit(auditData)
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao buscar contas')
     } finally {
       setLoading(false)
+    }
+    // The AI audit is auxiliary: its failure must never blank the accounts list.
+    try {
+      const auditRes = await fetch(`${API_URL}/accounts/audit`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (auditRes.ok) {
+        const auditData = await auditRes.json()
+        setAudit(auditData)
+      }
+    } catch {
+      // audit unavailable — accounts remain fully usable
     }
   }, [token])
 

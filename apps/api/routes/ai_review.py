@@ -202,8 +202,16 @@ async def get_accounts_and_categories_audit(
 ):
     """Open Finance completeness & health audit for accounts and categories (Story 5.7)."""
     uid = parse_uuid(user_id, "user_id")
-    run_proactive_review(db, uid)
-    db.commit()
+    try:
+        run_proactive_review(db, uid)
+        db.commit()
+    except Exception:
+        # The audit payload below does not depend on the suggestion engine.
+        # A review failure must never take the accounts page down with it.
+        db.rollback()
+        import logging
+
+        logging.getLogger(__name__).exception("proactive review failed during /accounts/audit")
 
     accounts = db.query(Account).filter(Account.user_id == uid, Account.deleted_at.is_(None)).all()
     linked = (
