@@ -566,3 +566,107 @@ def test_agent_reconcile_apply_shared_or_deleted_external_id(client: TestClient,
     assert r.status_code == 200, r.text
     assert r.json()["approved_created"] == 2
     assert r.json()["remaining_pending"] == []
+
+
+def test_agent_open_finance_investments_diagnosis(client: TestClient, db_session, monkeypatch):
+    """Diagnostic endpoint replays sync-pluggy store/skip rules per position."""
+    from datetime import datetime, timedelta
+
+    import routes.agent as agent_routes
+    from database.models import (
+        InvestmentAsset,
+        OFConsent,
+        OFInstitution,
+        OFLinkedAccount,
+    )
+
+    monkeypatch.setenv("PLUGGY_CLIENT_ID", "test-id")
+    monkeypatch.setenv("PLUGGY_CLIENT_SECRET", "test-secret")
+
+    async def fake_fetch(item_id: str):
+        assert item_id == "item-sofisa-123456"
+        return [
+            {
+                "id": "pos-cdb-1",
+                "code": None,
+                "name": "CDB Sofisa 110% CDI",
+                "type": "FIXED_INCOME",
+                "subtype": "CDB",
+                "quantity": 1,
+                "value": 13500.0,
+                "balance": 14000.0,
+                "institution": {"name": "Banco Sofisa"},
+            },
+            {
+                "id": "pos-empty-2",
+                "code": None,
+                "name": "CDB Zerado",
+                "type": "FIXED_INCOME",
+                "subtype": "CDB",
+                "quantity": 0,
+                "value": 0,
+                "balance": 0,
+                "institution": {"name": "Banco Sofisa"},
+            },
+        ]
+
+    monkeypatch.setattr(agent_routes, "fetch_pluggy_investments", fake_fetch)
+
+    headers = _auth(client, "agent_of_investments@example.com")
+    user = db_session.query(User).filter(User.email == "agent_of_investments@example.com").first()
+    inst = OFInstitution(
+        id=uuid4(), external_id="pluggy-sofisa", name="MeuPluggy",
+        authorization_server_url="https://connect.pluggy.ai",
+        token_endpoint="https://api.pluggy.ai/auth",
+        accounts_endpoint="https://api.pluggy.ai/accounts",
+        is_sandbox=False, is_active=True,
+    )
+    consent = OFConsent(
+        id=uuid4(), user_id=user.id, institution_id=inst.id,
+        authorization_url="https://connect.pluggy.ai",
+        state_token="state-inv", status="AUTHORIZED",
+        expires_at=datetime.utcnow() + timedelta(days=365),
+    )
+    linked = OFLinkedAccount(
+        id=uuid4(), user_id=user.id, consent_id=consent.id, institution_id=inst.id,
+        external_account_id="ext-sofisa", external_item_id="item-sofisa-123456",
+        account_type="checking", account_number_last4="8138",
+        provider="pluggy", is_active=True,
+    )
+    stored = InvestmentAsset(
+        id=uuid4(), user_id=user.id, ticker="CDBSOFISA110CDI", name="CDB Sofisa 110% CDI",
+        asset_class="fixed_income", broker="Banco Sofisa",
+        quantity=Decimal("1"), average_price=Decimal("14000"),
+        external_id="pos-cdb-1",
+    )
+    db_session.add_all([inst, consent, linked, stored])
+    db_session.commit()
+
+    key = _make_key(client, headers, AGENT_SCOPES)
+    r = client.get(
+        "/agent/v1/open-finance/investments", headers={"Authorization": f"Bearer {key}"}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["pluggy_configured"] is True
+    (item,) = body["pluggy_items"]
+    assert item["item_id_suffix"] == "123456"
+    assert item["positions_count"] == 2
+    assert item["positions_total_balance"] == 14000.0
+    by_id = {p["pluggy_id_suffix"]: p for p in item["positions"]}
+    assert by_id["-cdb-1"]["sync_would_store"] is True
+    assert by_id["-cdb-1"]["derived_asset_class"] == "fixed_income"
+    assert by_id["mpty-2"]["sync_would_store"] is False
+    assert by_id["mpty-2"]["sync_skip_reason"] == "non_positive_quantity_or_balance"
+    assert body["stored_active_count"] == 1
+    assert body["stored_active_total_value"] == 14000.0
+    assert body["stored_assets"][0]["broker"] == "Banco Sofisa"
+    # Read scope required.
+    no_scope = _make_key(client, headers, ["digest:read"], name="DigestOnlyInv")
+    assert (
+        client.get(
+            "/agent/v1/open-finance/investments",
+            headers={"Authorization": f"Bearer {no_scope}"},
+        ).status_code
+        == 403
+    )
