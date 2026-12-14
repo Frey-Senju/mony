@@ -1406,6 +1406,27 @@ async def agent_open_finance_accounts(
             .group_by(Transaction.type)
             .all()
         )
+        month_rows = (
+            db.query(
+                Transaction.statement_month,
+                Transaction.type,
+                func.count(Transaction.id),
+                func.coalesce(func.sum(Transaction.amount), 0),
+            )
+            .filter(
+                Transaction.user_id == uid,
+                Transaction.account_id == acct.id,
+                Transaction.deleted_at.is_(None),
+            )
+            .group_by(Transaction.statement_month, Transaction.type)
+            .all()
+        )
+        by_month: dict[str, dict[str, Any]] = {}
+        for stmt_month, t, c, s in month_rows:
+            key = stmt_month or "sem_mes"
+            bucket = by_month.setdefault(key, {})
+            bucket[t.value if hasattr(t, "value") else str(t)] = {"count": int(c), "total": _money(s)}
+        entry["transactions_by_month"] = by_month
         entry["transactions"] = {
             (t.value if hasattr(t, "value") else str(t)): {"count": int(c), "total": _money(s)}
             for t, c, s in agg_rows
@@ -1423,11 +1444,36 @@ async def agent_open_finance_accounts(
         entry["pendings_by_status"] = {str(s): int(c) for s, c in pend_rows}
         out.append(entry)
 
+    linked_out: list[dict[str, Any]] = []
+    for row in linked_rows:
+        live = live_by_pluggy_id.get(str(row.external_account_id))
+        pend_count = (
+            db.query(func.count(OFPendingTransaction.id))
+            .filter(OFPendingTransaction.linked_account_id == row.id)
+            .scalar()
+        )
+        linked_out.append({
+            "linked_account_id": str(row.id),
+            "account_type": row.account_type,
+            "last4": row.account_number_last4,
+            "is_active": bool(row.is_active),
+            "mony_account_id": str(row.mony_account_id) if row.mony_account_id else None,
+            "external_account_id_suffix": str(row.external_account_id)[-6:],
+            "item_id_suffix": (row.external_item_id or "")[-6:] or None,
+            "pendings_total": int(pend_count or 0),
+            "pluggy_live_raw_balance": _money(live.get("balance") or 0) if live else None,
+            "pluggy_live_normalized_balance": (
+                _money(normalize_pluggy_balance(row.account_type, live.get("balance")))
+                if live else None
+            ),
+        })
+
     return {
         "generated_at": datetime.utcnow().isoformat() + "Z",
         "pluggy_configured": configured,
         "live_fetch_errors": live_errors,
         "accounts": out,
+        "linked_accounts": linked_out,
         "stored_total": _money(stored_total),
         "anchored_total": _money(anchored_total),
     }
@@ -1591,6 +1637,102 @@ async def agent_adjust_account_balance(
     return report
 
 
+class AccountRelinkRequest(BaseModel):
+    linked_account_id: str
+    target_account_id: Optional[str] = None
+    new_account_name: Optional[str] = Field(default=None, max_length=100)
+
+
+@router.post("/accounts/relink-linked")
+async def agent_relink_linked_account(
+    payload: AccountRelinkRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    """Point an OF linked account at a different Mony account.
+
+    Repairs connect-time collisions where two Pluggy accounts of one item
+    (e.g. Bradesco checking + savings, same display name and last4) were
+    merged into a single Mony account and kept overwriting each other's
+    anchored balance. Creates a fresh account when no target is given.
+    Transactions are NOT moved — they stay on the account they were
+    posted to; only the link (and therefore future syncs/anchors) moves.
+    """
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    linked_id = parse_uuid(payload.linked_account_id, "linked_account_id")
+    linked = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.id == linked_id, OFLinkedAccount.user_id == uid)
+        .first()
+    )
+    if linked is None:
+        raise HTTPException(status_code=404, detail="Conta vinculada não encontrada.")
+
+    previous_account_id = linked.mony_account_id
+    if payload.target_account_id:
+        target = (
+            db.query(Account)
+            .filter(Account.id == parse_uuid(payload.target_account_id, "target_account_id"),
+                    Account.user_id == uid, Account.deleted_at.is_(None))
+            .first()
+        )
+        if target is None:
+            raise HTTPException(status_code=404, detail="Conta de destino não encontrada.")
+    else:
+        type_map = {
+            "checking": AccountType.CHECKING,
+            "savings": AccountType.SAVINGS,
+            "credit_card": AccountType.CREDIT_CARD,
+            "investment": AccountType.INVESTMENT,
+        }
+        acct_type = type_map.get((linked.account_type or "").lower(), AccountType.CHECKING)
+        inst = db.query(OFInstitution).filter(OFInstitution.id == linked.institution_id).first()
+        inst_name = inst.name if inst else "Open Finance"
+        label = {"checking": "Conta Corrente", "savings": "Poupança",
+                 "credit_card": "Cartão", "investment": "Investimentos"}.get(
+            (linked.account_type or "").lower(), "Conta")
+        name = payload.new_account_name or (
+            f"{inst_name} · {label} ({linked.account_number_last4})"
+            if linked.account_number_last4 else f"{inst_name} · {label}"
+        )
+        target = Account(
+            user_id=uid, name=name[:100], type=acct_type, balance=Decimal("0"),
+            currency=linked.currency or "BRL", user_edited=False,
+            origin_metadata={"provider": "pluggy", "relinked_by": "agent",
+                             "linked_account_id": str(linked.id)},
+        )
+        db.add(target)
+        db.flush()
+
+    linked.mony_account_id = target.id
+    report = {
+        "linked_account_id": str(linked.id),
+        "account_type": linked.account_type,
+        "last4": linked.account_number_last4,
+        "previous_mony_account_id": str(previous_account_id) if previous_account_id else None,
+        "target_account": {"id": str(target.id), "name": target.name,
+                           "type": target.type.value if hasattr(target.type, "value") else str(target.type)},
+    }
+    _audit(db, actor, entity_type="account", entity_id=target.id,
+           action="account_relink_linked", new_values=report,
+           idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key, operation="account_relink_linked",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
 # ---------------------------------------------------------------------------
 # GET /agent/v1/state — full read-only snapshot for audit/backup
 # POST /agent/v1/sync/sheet-mirror — idempotent sheet calibration mirror
@@ -1738,6 +1880,7 @@ class MirrorGoal(BaseModel):
 class MirrorRecurring(BaseModel):
     description: str = Field(min_length=1, max_length=255)
     amount: Decimal = Field(gt=0)
+    type: str = Field(default="expense", pattern=r"^(expense|income)$")
     category_name: Optional[str] = Field(default=None, max_length=100)
     day_of_month: int = Field(default=5, ge=1, le=31)
     payment_method: Optional[str] = Field(default=None, max_length=30)
@@ -1948,7 +2091,7 @@ async def agent_sheet_mirror(
             db.add(rule)
             existing_rules.append(rule)
         rule.account_id = account.id
-        rule.type = TransactionType.EXPENSE
+        rule.type = TransactionType.INCOME if item.type == "income" else TransactionType.EXPENSE
         rule.amount = item.amount
         rule.description = item.description
         rule.merchant_name = item.description
@@ -2415,15 +2558,6 @@ async def agent_open_finance_sync(
         except Exception as exc:  # noqa: BLE001
             _record_sync_error(db, linked.id, exc)
             report["errors"].append(f"linked:{linked.id}:{type(exc).__name__}: {str(exc)[:300]}")
-    # Coupled automatic investments sync: same Pluggy items as the
-    # transaction sync above. Best-effort and error-isolated — its outcome
-    # is reported separately and never marks this sync job as failed.
-    from services.investments_sync import auto_sync_investments
-
-    inv_result = await auto_sync_investments(db, uid, trigger="agent")
-    report["investments_status"] = inv_result["status"]
-    report["investments_positions_synced"] = inv_result.get("positions_synced", 0)
-    report["investments_positions_created"] = inv_result.get("positions_created", 0)
     job = OFSyncJob(
         user_id=uid, status="completed" if not report["errors"] else "failed",
         trigger="agent", accounts_queued=len(linked_rows),

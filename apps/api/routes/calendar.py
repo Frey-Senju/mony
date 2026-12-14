@@ -87,17 +87,6 @@ async def get_calendar_projection(
 
     events_by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
-    # 1. Active recurring rules projected across the horizon + selected month
-    rules = (
-        db.query(RecurringRule)
-        .filter(
-            RecurringRule.user_id == uid,
-            RecurringRule.is_active.is_(True),
-            RecurringRule.deleted_at.is_(None),
-        )
-        .all()
-    )
-
     # Collect (y, m) pairs covering selected month and [today..end_horizon]
     month_pairs: set[tuple[int, int]] = {(sel_year, sel_month)}
     cur_d = date(today.year, today.month, 1)
@@ -108,25 +97,57 @@ async def get_calendar_projection(
         else:
             cur_d = date(cur_d.year, cur_d.month + 1, 1)
 
-    for rule in rules:
-        amt = float(rule.amount or 0)
-        is_inc = rule.type == TransactionType.INCOME
-        for y, m in sorted(month_pairs):
-            d = _clamp_day(y, m, int(rule.day_of_month or 1))
-            if d < today and (y, m) != (sel_year, sel_month):
-                continue
-            if d > end_horizon and (y, m) != (sel_year, sel_month):
-                continue
-            events_by_day[d.isoformat()].append({
-                "kind": "recurring",
-                "title": rule.description,
-                "category": rule.category_name or "Outros",
-                "amount": round(amt, 2),
-                "direction": "in" if is_inc else "out",
-                "source": rule.source or "manual",
-            })
+    # Real transactions across every projected month — used to suppress a
+    # recurring forecast when the real charge for that rule/month already
+    # exists (forecast x real dedupe; the real one already hit the balance).
+    range_start = min(date(y, m, 1) for y, m in month_pairs)
+    range_end_year, range_end_month = max(month_pairs)
+    range_end = date(
+        range_end_year + (1 if range_end_month == 12 else 0),
+        1 if range_end_month == 12 else range_end_month + 1, 1,
+    )
+    real_txs = (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == uid,
+            Transaction.deleted_at.is_(None),
+            Transaction.transaction_date >= range_start,
+            Transaction.transaction_date < range_end,
+            Transaction.type.in_([TransactionType.INCOME, TransactionType.EXPENSE]),
+        )
+        .all()
+    )
+    real_by_month: dict[tuple[int, int, str], list[tuple[str, float]]] = defaultdict(list)
+    for tx in real_txs:
+        key = (tx.transaction_date.year, tx.transaction_date.month,
+               tx.type.value if hasattr(tx.type, "value") else str(tx.type))
+        real_by_month[key].append((
+            _normalize_merchant(tx.merchant_name or tx.description),
+            float(tx.amount or 0),
+        ))
 
-    # 2. Active credit cards: add due-day reminders for open / projected balance
+    def _forecast_already_real(rule: RecurringRule, y: int, m: int) -> bool:
+        tval = rule.type.value if hasattr(rule.type, "value") else str(rule.type)
+        candidates = real_by_month.get((y, m, tval), [])
+        if not candidates:
+            return False
+        rule_norm = _normalize_merchant(rule.merchant_name or rule.description)
+        rule_amt = float(rule.amount or 0)
+        tol = max(2.0, 0.15 * rule_amt)
+        for tx_norm, tx_amt in candidates:
+            if abs(tx_amt - rule_amt) > tol:
+                continue
+            if tx_norm == rule_norm:
+                return True
+            r_tok = rule_norm.split(" ")[0] if rule_norm else ""
+            t_tok = tx_norm.split(" ")[0] if tx_norm else ""
+            if r_tok and r_tok == t_tok and len(r_tok) >= 4:
+                return True
+        return False
+
+    # 1 (cards first). Active credit cards: due-day event for the open /
+    # projected balance. Profiles are deduped per account (a manual profile
+    # and the Pluggy profile of the SAME card must not both bill the curve).
     cards = (
         db.query(CreditCard)
         .filter(
@@ -136,7 +157,18 @@ async def get_calendar_projection(
         )
         .all()
     )
+    best_card_by_account: dict[Any, CreditCard] = {}
+    orphan_cards: list[CreditCard] = []
     for card in cards:
+        if card.account_id is None:
+            orphan_cards.append(card)
+            continue
+        cur = best_card_by_account.get(card.account_id)
+        if cur is None or (card.pluggy_balance is not None and cur.pluggy_balance is None) \
+                or (card.external_account_id and not cur.external_account_id):
+            best_card_by_account[card.account_id] = card
+    first_card_due_date: Optional[date] = None
+    for card in list(best_card_by_account.values()) + orphan_cards:
         due_day = int(card.due_day or 10)
         est_invoice = float(card.pluggy_balance or 0)
         if est_invoice <= 0:
@@ -159,6 +191,8 @@ async def get_calendar_projection(
                 ny = today.year + (1 if today.month == 12 else 0)
                 nm = 1 if today.month == 12 else today.month + 1
                 d = _clamp_day(ny, nm, due_day)
+            if first_card_due_date is None or d < first_card_due_date:
+                first_card_due_date = d
             events_by_day[d.isoformat()].append({
                 "kind": "card_due",
                 "title": f"Fatura {card.name}",
@@ -166,6 +200,60 @@ async def get_calendar_projection(
                 "amount": round(est_invoice, 2),
                 "direction": "out",
                 "source": "credit_card",
+            })
+
+    # 2. Active recurring rules projected across the horizon + selected month
+    rules = (
+        db.query(RecurringRule)
+        .filter(
+            RecurringRule.user_id == uid,
+            RecurringRule.is_active.is_(True),
+            RecurringRule.deleted_at.is_(None),
+        )
+        .all()
+    )
+    for rule in rules:
+        amt = float(rule.amount or 0)
+        is_inc = rule.type == TransactionType.INCOME
+        # Yearly rules fire only in their anniversary month (anchor: the
+        # month the rule last generated, else its creation month) — before
+        # this they were projected every month.
+        anchor_month: Optional[int] = None
+        if (rule.frequency or "monthly") == "yearly":
+            if rule.last_generated_month and len(rule.last_generated_month) == 7:
+                try:
+                    anchor_month = int(rule.last_generated_month.split("-")[1])
+                except (ValueError, IndexError):
+                    anchor_month = None
+            if anchor_month is None and rule.created_at is not None:
+                anchor_month = rule.created_at.month
+        for y, m in sorted(month_pairs):
+            if anchor_month is not None and m != anchor_month:
+                continue
+            d = _clamp_day(y, m, int(rule.day_of_month or 1))
+            if d < today and (y, m) != (sel_year, sel_month):
+                continue
+            if d > end_horizon and (y, m) != (sel_year, sel_month):
+                continue
+            # Forecast x real: the real charge already exists this month.
+            if _forecast_already_real(rule, y, m):
+                continue
+            # Card-paid recurrences due on/before the first projected invoice
+            # are already inside that invoice amount — counting both would
+            # double-charge the curve. Later occurrences belong to future
+            # invoices (not otherwise projected) and stay.
+            if (not is_inc
+                    and (rule.payment_method or "") == "credit_card"
+                    and first_card_due_date is not None
+                    and d <= first_card_due_date):
+                continue
+            events_by_day[d.isoformat()].append({
+                "kind": "recurring",
+                "title": rule.description,
+                "category": rule.category_name or "Outros",
+                "amount": round(amt, 2),
+                "direction": "in" if is_inc else "out",
+                "source": rule.source or "manual",
             })
 
     # 3. Active debts monthly due dates
@@ -245,6 +333,8 @@ async def get_calendar_projection(
     min_balance = running
     min_balance_date = today.isoformat()
     first_negative_date: Optional[str] = None
+    projected_in_total = 0.0
+    projected_out_total = 0.0
 
     for offset in range(days + 1):
         d = today + timedelta(days=offset)
@@ -252,7 +342,12 @@ async def get_calendar_projection(
         day_evts = events_by_day.get(iso, [])
         delta = 0.0
         for ev in day_evts:
-            delta += ev["amount"] if ev["direction"] == "in" else -ev["amount"]
+            if ev["direction"] == "in":
+                delta += ev["amount"]
+                projected_in_total += ev["amount"]
+            else:
+                delta -= ev["amount"]
+                projected_out_total += ev["amount"]
         running = round(running + delta, 2)
         if running < min_balance:
             min_balance = running
@@ -303,6 +398,8 @@ async def get_calendar_projection(
         "month": sel_month,
         "days": days,
         "current_liquid_balance": current_liquid_balance,
+        "projected_income_total": round(projected_in_total, 2),
+        "projected_expense_total": round(projected_out_total, 2),
         "projected_end_balance": running,
         "min_projected_balance": min_balance,
         "min_projected_date": min_balance_date,

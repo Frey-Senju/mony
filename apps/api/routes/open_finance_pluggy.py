@@ -65,7 +65,6 @@ from services.pluggy_client import (
     normalize_pluggy_balance,
 )
 from services.ai_review_engine import run_proactive_review
-from services.investments_sync import auto_sync_investments
 from services.recurrence_detector import detect_and_register_recurrences
 from services.rules_engine import (
     detect_and_link_paired_transfers,
@@ -680,7 +679,37 @@ async def register_pluggy_item(
         }
 
         if mony_acct is None:
+            # Prefer the account previously created for THIS Pluggy account
+            # (origin_metadata carries its id) — a pure name match merged
+            # Bradesco checking + savings (same display name and last4)
+            # into a single Mony account that both links kept overwriting.
+            for cand in (
+                db.query(Account)
+                .filter(Account.user_id == uid, Account.deleted_at.is_(None))
+                .all()
+            ):
+                meta = cand.origin_metadata or {}
+                if isinstance(meta, dict) and meta.get("pluggy_account_id") == p_acct_id:
+                    mony_acct = cand
+                    break
+            if mony_acct is not None:
+                if not getattr(mony_acct, "user_edited", False):
+                    mony_acct.balance = balance_val
+                mony_acct.origin_metadata = acct_origin
+                linked.mony_account_id = mony_acct.id
+
+        if mony_acct is None:
             base_name = f"{inst_name} · {p_acct.get('name') or acct_type.value}"
+            # Disambiguate same-named accounts of one item (checking vs
+            # savings share name + last4 at several banks).
+            type_label = {
+                AccountType.SAVINGS: "Poupança",
+                AccountType.CHECKING: "Conta Corrente",
+                AccountType.CREDIT_CARD: "Cartão",
+                AccountType.INVESTMENT: "Investimentos",
+            }.get(acct_type)
+            if type_label and type_label.lower() not in base_name.lower():
+                base_name = f"{base_name} · {type_label}"
             if last4:
                 base_name = f"{base_name} ({last4})"
             candidate_name = base_name[:100]
@@ -815,11 +844,6 @@ async def register_pluggy_item(
     db.add(job)
     db.commit()
 
-    # Coupled automatic investments sync for the freshly connected item
-    # (best-effort, error-isolated — never fails the connection flow).
-    inv_result = await auto_sync_investments(db, uid, trigger="connect")
-    db.commit()
-
     return {
         "item_id": payload.item_id,
         "institution_name": inst_name,
@@ -831,8 +855,6 @@ async def register_pluggy_item(
         "transactions_reconciled": total_reconciled,
         "recurrences_detected": rec_stats["detected_and_registered"],
         "ai_suggestions_created": review_stats["created"],
-        "investments_status": inv_result["status"],
-        "investments_synced": inv_result.get("positions_synced", 0),
     }
 
 
@@ -875,16 +897,12 @@ async def sync_pluggy_linked_account(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Falha ao sincronizar com a Pluggy: {exc}",
         ) from exc
-    # Coupled automatic investments sync (best-effort, error-isolated).
-    inv_result = await auto_sync_investments(db, uid, trigger="manual")
     db.commit()
     return {
         "linked_account_id": str(linked.id),
         "transactions_inserted": stats["inserted"],
         "transactions_skipped_dedup": stats["skipped_dedup"],
         "transactions_reconciled": stats["reconciled"],
-        "investments_status": inv_result["status"],
-        "investments_synced": inv_result.get("positions_synced", 0),
     }
 
 
@@ -1023,20 +1041,12 @@ async def pluggy_webhook(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Pluggy webhook sync failed for linked=%s: %s", linked.id, exc)
             _record_sync_error(db, linked.id, exc)
-    # Coupled automatic investments sync: same Pluggy items, best-effort and
-    # error-isolated (savepoint) so it can never break the transaction sync
-    # above. Debounced per user against webhook bursts.
-    investments_sync: dict[str, str] = {}
-    for inv_uid in {linked.user_id for linked in linked_rows}:
-        inv_result = await auto_sync_investments(db, inv_uid, trigger="webhook")
-        investments_sync[str(inv_uid)] = inv_result["status"]
     db.commit()
     return {
         "received": True,
         "event": event,
         "accounts_synced": synced,
         "new_pending_transactions": new_pending,
-        "investments_sync": investments_sync,
     }
 
 
