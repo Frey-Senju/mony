@@ -77,9 +77,11 @@ from database.models import (
 )
 from services.market_data import classify_b3_ticker, normalize_ticker
 from services.pluggy_client import (
+    fetch_pluggy_accounts,
     fetch_pluggy_investments,
     fetch_pluggy_item,
     is_pluggy_configured,
+    normalize_pluggy_balance,
 )
 from utils.auth import verify_token
 from utils.uuid_utils import parse_uuid
@@ -1304,6 +1306,292 @@ async def agent_open_finance_investments(
 
 
 # ---------------------------------------------------------------------------
+# GET /agent/v1/open-finance/accounts — account balance diagnostics
+#
+# Read-only. For every account of the user: the stored balance, the live
+# Pluggy balance (raw and normalized to Mony's sign convention) when the
+# account is Pluggy-linked, and per-account transaction aggregates. This
+# is what distinguishes "stored balance drifted/duplicated" from "the
+# bank really reports this" when the accounts page looks wrong.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/open-finance/accounts")
+async def agent_open_finance_accounts(
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    require_scope(actor, "finance:read")
+    ensure_agent_schema(db)
+    uid = actor.user_id
+    configured = is_pluggy_configured()
+
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid, OFLinkedAccount.provider == "pluggy")
+        .all()
+    )
+    linked_by_account: dict[UUID, OFLinkedAccount] = {
+        r.mony_account_id: r for r in linked_rows if r.mony_account_id
+    }
+
+    live_by_pluggy_id: dict[str, dict[str, Any]] = {}
+    live_errors: dict[str, str] = {}
+    for item_id in sorted({r.external_item_id for r in linked_rows if r.external_item_id}):
+        if not configured or item_id.startswith("sandbox-"):
+            continue
+        try:
+            for p_acct in await fetch_pluggy_accounts(item_id):
+                live_by_pluggy_id[str(p_acct.get("id"))] = p_acct
+        except Exception as exc:  # noqa: BLE001 - diagnosis must not 500
+            live_errors[item_id[-6:]] = f"{type(exc).__name__}: {str(exc)[:200]}"
+
+    accounts = (
+        db.query(Account)
+        .filter(Account.user_id == uid, Account.deleted_at.is_(None))
+        .order_by(Account.created_at.asc())
+        .all()
+    )
+
+    out: list[dict[str, Any]] = []
+    stored_total = Decimal("0")
+    anchored_total = Decimal("0")
+    for acct in accounts:
+        stored = Decimal(str(acct.balance or 0))
+        stored_total += stored
+        entry: dict[str, Any] = {
+            "id": str(acct.id),
+            "name": acct.name,
+            "type": acct.type.value if hasattr(acct.type, "value") else str(acct.type),
+            "stored_balance": _money(stored),
+            "is_default": bool(acct.is_default),
+            "user_edited": bool(getattr(acct, "user_edited", False)),
+            "origin_provider": (acct.origin_metadata or {}).get("provider"),
+        }
+        linked = linked_by_account.get(acct.id)
+        live_match: Optional[dict[str, Any]] = None
+        if linked is not None:
+            entry["linked"] = {
+                "linked_account_id": str(linked.id),
+                "account_type": linked.account_type,
+                "last4": linked.account_number_last4,
+                "is_active": bool(linked.is_active),
+                "item_id_suffix": (linked.external_item_id or "")[-6:] or None,
+            }
+            live_match = live_by_pluggy_id.get(str(linked.external_account_id))
+        if live_match is not None:
+            normalized = normalize_pluggy_balance(acct.type, live_match.get("balance"))
+            credit_data = live_match.get("creditData") or {}
+            entry["pluggy_live"] = {
+                "raw_balance": _money(live_match.get("balance") or 0),
+                "normalized_balance": _money(normalized),
+                "credit_limit": _money(credit_data.get("creditLimit") or 0) or None,
+                "available_credit_limit": _money(credit_data.get("availableCreditLimit") or 0) or None,
+                "minimum_payment": _money(credit_data.get("minimumPayment") or 0) or None,
+                "balance_close_date": credit_data.get("balanceCloseDate"),
+                "balance_due_date": credit_data.get("balanceDueDate"),
+            }
+            anchored_total += normalized
+        else:
+            entry["pluggy_live"] = None
+            anchored_total += stored
+
+        agg_rows = (
+            db.query(Transaction.type, func.count(Transaction.id), func.coalesce(func.sum(Transaction.amount), 0))
+            .filter(
+                Transaction.user_id == uid,
+                Transaction.account_id == acct.id,
+                Transaction.deleted_at.is_(None),
+            )
+            .group_by(Transaction.type)
+            .all()
+        )
+        entry["transactions"] = {
+            (t.value if hasattr(t, "value") else str(t)): {"count": int(c), "total": _money(s)}
+            for t, c, s in agg_rows
+        }
+        entry["transactions_total_count"] = sum(int(c) for _, c, _ in agg_rows)
+        pend_rows = (
+            db.query(OFPendingTransaction.status, func.count(OFPendingTransaction.id))
+            .filter(
+                OFPendingTransaction.user_id == uid,
+                OFPendingTransaction.mony_account_id == acct.id,
+            )
+            .group_by(OFPendingTransaction.status)
+            .all()
+        )
+        entry["pendings_by_status"] = {str(s): int(c) for s, c in pend_rows}
+        out.append(entry)
+
+    return {
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "pluggy_configured": configured,
+        "live_fetch_errors": live_errors,
+        "accounts": out,
+        "stored_total": _money(stored_total),
+        "anchored_total": _money(anchored_total),
+    }
+
+
+# ---------------------------------------------------------------------------
+# POST /agent/v1/accounts/merge — unify a duplicated account into another
+# POST /agent/v1/accounts/adjust-balance — set an account's absolute balance
+#
+# Calibration writes for the agent (mirror:write), audited and idempotent,
+# in the same bounded style as the sheet mirror. Merge moves every
+# reference (transactions, approval-queue rows, recurring rules, credit
+# card profiles, OF links) from the source account to the target and
+# soft-deletes the emptied source — no transaction is ever deleted.
+# Adjust-balance exists because manual accounts have no bank anchor: it
+# records the audited correction of a drifted stored balance.
+# ---------------------------------------------------------------------------
+
+
+class AccountMergeRequest(BaseModel):
+    source_account_id: str
+    target_account_id: str
+    target_balance: Optional[Decimal] = None
+    transfer_default: bool = True
+
+
+class AccountAdjustBalanceRequest(BaseModel):
+    account_id: str
+    new_balance: Decimal
+    reason: str = Field(default="agent_calibration", max_length=120)
+
+
+@router.post("/accounts/merge")
+async def agent_merge_accounts(
+    payload: AccountMergeRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    source_id = parse_uuid(payload.source_account_id, "source_account_id")
+    target_id = parse_uuid(payload.target_account_id, "target_account_id")
+    if source_id == target_id:
+        raise HTTPException(status_code=400, detail="Conta de origem e destino são a mesma.")
+    source = (
+        db.query(Account)
+        .filter(Account.id == source_id, Account.user_id == uid, Account.deleted_at.is_(None))
+        .first()
+    )
+    target = (
+        db.query(Account)
+        .filter(Account.id == target_id, Account.user_id == uid, Account.deleted_at.is_(None))
+        .first()
+    )
+    if source is None or target is None:
+        raise HTTPException(status_code=404, detail="Conta de origem ou destino não encontrada.")
+
+    report: dict[str, Any] = {
+        "source_account": {"id": str(source.id), "name": source.name,
+                           "balance_before": _money(source.balance)},
+        "target_account": {"id": str(target.id), "name": target.name,
+                           "balance_before": _money(target.balance)},
+    }
+    moved = {}
+    moved["transactions"] = (
+        db.query(Transaction)
+        .filter(Transaction.user_id == uid, Transaction.account_id == source.id)
+        .update({Transaction.account_id: target.id}, synchronize_session=False)
+    )
+    moved["pendings"] = (
+        db.query(OFPendingTransaction)
+        .filter(OFPendingTransaction.user_id == uid,
+                OFPendingTransaction.mony_account_id == source.id)
+        .update({OFPendingTransaction.mony_account_id: target.id}, synchronize_session=False)
+    )
+    moved["recurring_rules"] = (
+        db.query(RecurringRule)
+        .filter(RecurringRule.user_id == uid, RecurringRule.account_id == source.id)
+        .update({RecurringRule.account_id: target.id}, synchronize_session=False)
+    )
+    moved["credit_cards"] = (
+        db.query(CreditCard)
+        .filter(CreditCard.user_id == uid, CreditCard.account_id == source.id)
+        .update({CreditCard.account_id: target.id}, synchronize_session=False)
+    )
+    moved["linked_accounts"] = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid, OFLinkedAccount.mony_account_id == source.id)
+        .update({OFLinkedAccount.mony_account_id: target.id}, synchronize_session=False)
+    )
+    report["moved"] = moved
+
+    if payload.target_balance is not None:
+        target.balance = payload.target_balance
+    report["target_account"]["balance_after"] = _money(target.balance)
+
+    if source.is_default and payload.transfer_default:
+        target.is_default = True
+    source.is_default = False
+    source.deleted_at = datetime.utcnow()
+    report["source_soft_deleted"] = True
+
+    _audit(db, actor, entity_type="account", entity_id=target.id,
+           action="account_merge", new_values=report, idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key, operation="account_merge",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
+@router.post("/accounts/adjust-balance")
+async def agent_adjust_account_balance(
+    payload: AccountAdjustBalanceRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    account_id = parse_uuid(payload.account_id, "account_id")
+    acct = (
+        db.query(Account)
+        .filter(Account.id == account_id, Account.user_id == uid, Account.deleted_at.is_(None))
+        .first()
+    )
+    if acct is None:
+        raise HTTPException(status_code=404, detail="Conta não encontrada.")
+
+    report = {
+        "account": {"id": str(acct.id), "name": acct.name, "type": str(acct.type)},
+        "balance_before": _money(acct.balance),
+        "balance_after": _money(payload.new_balance),
+        "reason": payload.reason,
+    }
+    acct.balance = payload.new_balance
+    _audit(db, actor, entity_type="account", entity_id=acct.id,
+           action="account_adjust_balance", new_values=report,
+           idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key, operation="account_adjust_balance",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
+# ---------------------------------------------------------------------------
 # GET /agent/v1/state — full read-only snapshot for audit/backup
 # POST /agent/v1/sync/sheet-mirror — idempotent sheet calibration mirror
 #
@@ -2023,10 +2311,15 @@ async def agent_open_finance_reconcile_apply(
 
         acct = db.query(Account).filter(Account.id == pending.mony_account_id).first()
         if acct is not None:
-            delta = tx_amount if tx_type == TransactionType.INCOME else -tx_amount
-            if tx_type == TransactionType.TRANSFER:
-                delta = Decimal("0")
-            acct.balance = Decimal(str(acct.balance or 0)) + delta
+            from routes.open_finance_pluggy import is_pluggy_anchored_account
+
+            if not is_pluggy_anchored_account(db, uid, acct.id):
+                # Anchored (Pluggy) accounts take their balance from the
+                # bank at every sync; a ledger delta here double-counts.
+                delta = tx_amount if tx_type == TransactionType.INCOME else -tx_amount
+                if tx_type == TransactionType.TRANSFER:
+                    delta = Decimal("0")
+                acct.balance = Decimal(str(acct.balance or 0)) + delta
 
         category = _resolve_category(
             db, uid, item.category_name or pending.suggested_category_name or "Outros"
