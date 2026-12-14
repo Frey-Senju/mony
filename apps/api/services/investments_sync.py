@@ -108,16 +108,24 @@ def _resolve_principal(
     """Principal (valor aplicado) for a synced fixed-income position.
 
     Source order (Pluggy Investment fields):
-    1. ``amountOriginal`` — amount originally invested; reported through
-       Open Finance, so it wins whenever present.
+    1. ``amountOriginal`` — amount originally invested; wins whenever the
+       provider reports it.
     2. ``amountProfit`` — net profit to date; NOT shared through Open
        Finance (always null there), but direct connectors return it, so
        principal = balance - profit.
-    3. Previously stored principal, scaled proportionally when the
+    3. R$1-quota derivation: bank CDBs shared via Open Finance (Sofisa
+       case, verified in production 2026-12-14) return NO amount fields
+       at all, but the position is denominated in R$ 1.00 quotas — the
+       quantity is the amount invested in reais, the unit ``value`` is
+       the gross quota price (>= 1, near 1) and ``balance`` is the net
+       balance (<= quantity * value, taxes provisioned). When the shape
+       matches tightly, principal = quantity * 1.00.
+    4. Previously stored principal, scaled proportionally when the
        quantity changed (partial redemption keeps the same unit cost).
-    4. First sight without provider data: baseline at the current balance
-       (yield starts counting from the first sync — honest, never
-       fabricated retroactively).
+    5. No provider data and no stored principal (new position, or a
+       position stored before principal tracking existed): baseline at
+       the current balance — yield starts counting from this sync,
+       never fabricated retroactively.
     """
     raw_original = pos.get("amountOriginal")
     if raw_original is not None:
@@ -137,15 +145,21 @@ def _resolve_principal(
         if derived > 0:
             return derived
 
+    unit_val = Decimal(str(pos.get("value") or 0))
+    if (
+        qty == qty.to_integral_value()
+        and Decimal("1") <= unit_val < Decimal("2")
+        and qty < balance <= qty * unit_val
+    ):
+        return qty * Decimal("1.00")
+
     if existing is not None and existing.principal_amount:
         stored = Decimal(str(existing.principal_amount))
         if old_qty > 0 and qty != old_qty:
             return (stored * qty / old_qty).quantize(Decimal("0.01"))
         return stored
 
-    if is_new:
-        return balance
-    return None
+    return balance
 
 
 def pluggy_item_ids_for_user(db: Session, uid: UUID) -> list[str]:

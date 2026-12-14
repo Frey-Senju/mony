@@ -163,6 +163,59 @@ def test_sofisa_resync_keeps_principal_and_income_stable(client, monkeypatch):
     assert abs(delta - (4020.00 - 4011.36)) < 0.50
 
 
+def test_sofisa_quota_derivation_without_amount_fields(client, monkeypatch):
+    """Production reality (2026-12-14 diagnostic): via Open Finance the
+    Sofisa CDBs return amountOriginal/amount/amountProfit ALL null. The
+    positions are R$1 quotas: quantity is the invested amount, `value`
+    the gross quota price, `balance` the net balance. Principal must be
+    derived as quantity x R$ 1.00 so the accrued income appears."""
+    headers = _register_headers(client, "proventos_quota@example.com")
+    positions = _sofisa_positions()
+    for p in positions:
+        p.pop("amountOriginal", None)  # exactly what production returns
+    result = _sync(client, headers, monkeypatch, positions)
+    assert result["positions_synced"] == 3
+
+    port = client.get("/investments/portfolio", headers=headers).json()
+    summary = port["summary"]
+    assert abs(summary["total_cost"] - (3062.00 + 1200.00 + 400.00)) < 0.01
+    expected_income = (4011.36 - 3062.00) + (1549.59 - 1200.00)
+    assert abs(summary["fixed_income_accrued_income"] - expected_income) < 0.50
+    principals = sorted(a["principal_amount"] for a in port["assets"])
+    assert principals == [400.00, 1200.00, 3062.00]
+
+
+def test_legacy_position_without_principal_gets_baseline_then_accrues(client, monkeypatch):
+    """A position stored before principal tracking (or whose provider
+    sends no principal data in any form) must baseline at the current
+    balance on the next sync — never stay principal-less forever — and
+    accrue yield from then on."""
+    headers = _register_headers(client, "proventos_legacy@example.com")
+    base = {
+        "id": "pos-legacy",
+        "code": "CDB-Z",
+        "name": "CDB Banco Z 100% CDI",
+        "type": "FIXED_INCOME",
+        "subtype": "CDB",
+        "quantity": 1,
+        "value": 8000.00,
+        "balance": 8300.00,
+        "institution": {"name": "Banco Z"},
+    }
+    _sync(client, headers, monkeypatch, [base])
+    port = client.get("/investments/portfolio", headers=headers).json()
+    asset = port["assets"][0]
+    assert asset["principal_amount"] == 8300.00  # baseline, no retroactive yield
+    assert asset["accrued_income"] == 0.0
+
+    grown = {**base, "balance": 8450.00, "value": 8150.00}
+    _sync(client, headers, monkeypatch, [grown])
+    port2 = client.get("/investments/portfolio", headers=headers).json()
+    asset2 = port2["assets"][0]
+    assert asset2["principal_amount"] == 8300.00  # principal does not drift
+    assert abs(asset2["accrued_income"] - 150.00) < 0.01
+
+
 def test_principal_falls_back_to_amount_profit_and_first_sight_baseline(client, monkeypatch):
     """Direct connectors may omit amountOriginal: amountProfit derives the
     principal; with neither field, the first-sight balance is the baseline
