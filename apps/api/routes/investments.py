@@ -959,34 +959,68 @@ async def sync_pluggy_investments(
 
             broker = ((pos.get("institution") or {}).get("name")) or "Pluggy / B3"
             qty = Decimal(str(pos.get("quantity") or 1))
-            val = Decimal(str(pos.get("value") or pos.get("balance") or 0))
-            if qty <= 0 or val <= 0:
+            # Pluggy semantics: `value` is the unit price and `balance` is the
+            # position's current total value. Never value a position by unit
+            # price alone, and never drop a position that only has a balance.
+            unit_val = Decimal(str(pos.get("value") or 0))
+            balance = Decimal(str(pos.get("balance") or 0))
+            if balance <= 0 and unit_val > 0 and qty > 0:
+                balance = unit_val * qty
+            if qty <= 0 or balance <= 0:
                 continue
+            unit_price = unit_val if unit_val > 0 else (balance / qty)
 
-            existing = (
-                db.query(InvestmentAsset)
-                .filter(
-                    InvestmentAsset.user_id == uid,
-                    InvestmentAsset.ticker == ticker,
-                    InvestmentAsset.deleted_at.is_(None),
+            # Match by the Pluggy position id first: several distinct
+            # positions (multiple CDBs, Tesouro titles, funds, or the same
+            # ticker at two brokers) share a normalized ticker, and matching
+            # by ticker alone made each sync overwrite the previous position.
+            ext_id = str(pos.get("id") or "")
+            existing = None
+            if ext_id:
+                existing = (
+                    db.query(InvestmentAsset)
+                    .filter(
+                        InvestmentAsset.user_id == uid,
+                        InvestmentAsset.external_id == ext_id,
+                        InvestmentAsset.deleted_at.is_(None),
+                    )
+                    .first()
                 )
-                .first()
-            )
             if existing is None:
-                existing = _get_or_create_asset(
-                    db,
-                    uid=uid,
-                    ticker=ticker,
-                    name=str(pos.get("name") or ticker),
-                    asset_class=cls,
-                    broker=broker,
+                existing = (
+                    db.query(InvestmentAsset)
+                    .filter(
+                        InvestmentAsset.user_id == uid,
+                        InvestmentAsset.ticker == ticker,
+                        InvestmentAsset.broker == broker,
+                        InvestmentAsset.deleted_at.is_(None),
+                    )
+                    .first()
                 )
+            if existing is None:
+                existing = InvestmentAsset(
+                    user_id=uid,
+                    ticker=ticker,
+                    name=str(pos.get("name") or ticker)[:200],
+                    asset_class=cls,
+                    broker=broker[:100],
+                    quantity=Decimal("0"),
+                    average_price=Decimal("0"),
+                )
+                db.add(existing)
+                db.flush()
                 created += 1
 
             existing.quantity = qty
-            if float(existing.average_price or 0) == 0:
-                existing.average_price = val
-            existing.external_id = str(pos.get("id") or "")
+            if cls == "fixed_income":
+                # The portfolio values fixed income at quantity * average_price
+                # (no live quote), so track the current balance per unit or the
+                # tab permanently shows the stale application cost.
+                existing.average_price = balance / qty
+            elif float(existing.average_price or 0) == 0:
+                existing.average_price = unit_price
+            if ext_id:
+                existing.external_id = ext_id
             existing.indexer = pos.get("rateType") or existing.indexer
             if pos.get("rate"):
                 existing.indexer_rate = Decimal(str(pos["rate"]))
