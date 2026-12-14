@@ -307,6 +307,177 @@ def test_agent_adjust_balance_sets_absolute_value(client, db_session):
     assert replay.json()["idempotent_replay"] is True
 
 
+# ---------------------------------------------------------------------------
+# 6. Relink: split a collided linked account (checking x savings)
+# ---------------------------------------------------------------------------
+
+
+def test_agent_relink_linked_splits_collided_account(client, db_session):
+    headers = _auth(client, "relink@example.com")
+    user = _user(db_session, "relink@example.com")
+    shared_id = _make_account(client, headers, "MeuPluggy · Banco Bradesco (2513)", "checking", 0)
+    chk = _link_pluggy(db_session, user, shared_id, account_type="checking",
+                       external_account_id="ext-chk-2513")
+    sav = _link_pluggy(db_session, user, shared_id, account_type="savings",
+                       external_account_id="ext-sav-2513")
+
+    key = _make_key(client, headers, AGENT_SCOPES)
+    agent = {"Authorization": f"Bearer {key}", "Idempotency-Key": "relink-1"}
+    r = client.post("/agent/v1/accounts/relink-linked", headers=agent,
+                    json={"linked_account_id": str(sav.id)})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    new_id = body["target_account"]["id"]
+    assert new_id != str(shared_id)
+    assert body["previous_mony_account_id"] == str(shared_id)
+
+    db_session.expire_all()
+    sav_after = db_session.query(OFLinkedAccount).filter(OFLinkedAccount.id == sav.id).first()
+    chk_after = db_session.query(OFLinkedAccount).filter(OFLinkedAccount.id == chk.id).first()
+    assert str(sav_after.mony_account_id) == new_id
+    assert chk_after.mony_account_id == shared_id
+    new_acct = db_session.query(Account).filter(Account.id == UUID(new_id)).first()
+    assert new_acct.type == AccountType.SAVINGS
+
+    count_before_replay = db_session.query(Account).filter(Account.user_id == user.id).count()
+    replay = client.post("/agent/v1/accounts/relink-linked", headers=agent,
+                         json={"linked_account_id": str(sav.id)})
+    assert replay.json()["idempotent_replay"] is True
+    # Replay must not create a second account.
+    db_session.expire_all()
+    assert db_session.query(Account).filter(Account.user_id == user.id).count() == count_before_replay
+
+
+# ---------------------------------------------------------------------------
+# 7. Connect: same name + last4, different subtypes -> separate accounts
+# ---------------------------------------------------------------------------
+
+
+def test_connect_separates_checking_and_savings_with_same_name(client, monkeypatch):
+    import routes.open_finance_pluggy as pluggy_routes
+
+    async def fake_accounts(item_id):
+        return [
+            {"id": "acct-chk-2513", "type": "BANK", "subtype": "CHECKING_ACCOUNT",
+             "name": "Banco Bradesco", "number": "0001-2513", "balance": 5000.00,
+             "currencyCode": "BRL", "owner": "Titular"},
+            {"id": "acct-sav-2513", "type": "BANK", "subtype": "SAVINGS_ACCOUNT",
+             "name": "Banco Bradesco", "number": "0001-2513", "balance": 700.00,
+             "currencyCode": "BRL", "owner": "Titular"},
+        ]
+
+    monkeypatch.setattr(pluggy_routes, "fetch_pluggy_accounts", fake_accounts)
+    headers = _auth(client, "split2513@example.com")
+    r = client.post(
+        "/open-finance/pluggy/items",
+        headers=headers,
+        json={"item_id": "item-2513", "institution_name": "MeuPluggy"},
+    )
+    assert r.status_code == 201, r.text
+
+    accounts = [a for a in client.get("/accounts", headers=headers).json()
+                if a["name"] != "Conta Principal"]
+    balances = sorted(Decimal(str(a["balance"])) for a in accounts)
+    assert balances == [Decimal("700.00"), Decimal("5000.00")], accounts
+    names = {a["name"] for a in accounts}
+    assert len(names) == 2  # disambiguated by subtype label
+
+
+# ---------------------------------------------------------------------------
+# 8. Projection: income rules in, forecast x real dedupe, card double-count
+# ---------------------------------------------------------------------------
+
+
+def _occurrences(day_of_month: int, start: date, end: date) -> int:
+    import calendar as _cal
+    n = 0
+    y, m = start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        d = date(y, m, min(day_of_month, _cal.monthrange(y, m)[1]))
+        if start <= d <= end:
+            n += 1
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return n
+
+
+def test_projection_dedupes_forecast_real_and_card_invoice(client, db_session):
+    from database.models import CreditCard
+
+    headers = _auth(client, "projection@example.com")
+    user = _user(db_session, "projection@example.com")
+    today = date.today()
+    horizon_end = today + timedelta(days=90)
+    dom = today.day
+
+    checking_id = _make_account(client, headers, "Conta Projeção", "checking", 1000)
+    card_acct_id = _make_account(client, headers, "Cartão Projeção", "credit_card", -1000)
+
+    def _rule(payload):
+        r = client.post("/recurring", headers=headers, json=payload)
+        assert r.status_code in (200, 201), r.text
+
+    _rule({"account_id": str(checking_id), "type": "income", "description": "Salário Global",
+           "amount": 4500.0, "category_name": "Trabalho", "payment_method": "pix",
+           "frequency": "monthly", "day_of_month": dom})
+    _rule({"account_id": str(checking_id), "type": "expense", "description": "Claro",
+           "amount": 45.89, "category_name": "Casa", "payment_method": "pix",
+           "frequency": "monthly", "day_of_month": dom})
+    _rule({"account_id": str(card_acct_id), "type": "expense", "description": "Streaming",
+           "amount": 100.0, "category_name": "Diversão", "payment_method": "credit_card",
+           "frequency": "monthly", "day_of_month": dom})
+
+    # Real Claro charge already posted this month (slightly different value).
+    r = client.post("/transactions", headers=headers, json={
+        "account_id": str(checking_id), "type": "expense", "amount": 45.38,
+        "description": "CONTA DE TELEFONE - CLARO S/A", "merchant_name": "Claro",
+        "transaction_date": today.isoformat(), "payment_method": "pix",
+    })
+    assert r.status_code == 201, r.text
+    # A card purchase this month (feeds the manual profile fallback if the
+    # same-account profiles were not deduped).
+    r = client.post("/transactions", headers=headers, json={
+        "account_id": str(card_acct_id), "type": "expense", "amount": 300.0,
+        "description": "Compra Loja", "merchant_name": "Loja",
+        "transaction_date": today.isoformat(), "payment_method": "credit_card",
+    })
+    assert r.status_code == 201, r.text
+
+    # Two profiles for the SAME card account: manual + Pluggy (owes 1000).
+    db_session.add_all([
+        CreditCard(id=uuid4(), user_id=user.id, account_id=card_acct_id,
+                   name="Cartão Projeção", due_day=dom, is_active=True),
+        CreditCard(id=uuid4(), user_id=user.id, account_id=card_acct_id,
+                   name="Cartão Projeção", due_day=dom, is_active=True,
+                   external_account_id="ext-card-1", pluggy_balance=Decimal("1000.00")),
+    ])
+    db_session.commit()
+
+    r = client.get("/calendar/projection?days=90", headers=headers)
+    assert r.status_code == 200, r.text
+    cal = r.json()
+
+    # The real Claro expense already moved the manual checking balance.
+    base = 1000.0 - 45.38
+    assert cal["current_liquid_balance"] == base
+    occ = _occurrences(dom, today, horizon_end)
+    future_occ = occ - 1  # occurrences strictly after today (same dom, monthly)
+    assert cal["projected_income_total"] == round(4500.0 * occ, 2)
+    # Card invoice billed once (1000, not 1000+300); Claro and Streaming
+    # current-month forecasts suppressed (real charge / inside the invoice);
+    # their future-month occurrences remain.
+    expected_out = 1000.0 + 100.0 * future_occ + 45.89 * future_occ
+    assert cal["projected_expense_total"] == round(expected_out, 2)
+    assert cal["projected_end_balance"] == round(
+        base + cal["projected_income_total"] - cal["projected_expense_total"], 2
+    )
+
+    # Agenda of today: the Claro FORECAST is gone, the real charge remains.
+    today_block = next(d for d in cal["calendar_days"] if d["date"] == today.isoformat())
+    titles = [e["title"] for e in today_block["events"]]
+    assert "Claro" not in titles
+    assert any("CLARO" in t.upper() for t in titles)
+
+
 def test_agent_merge_requires_mirror_scope(client, db_session):
     headers = _auth(client, "merge_scope@example.com")
     source_id = _make_account(client, headers, "A", "credit_card", 0)
