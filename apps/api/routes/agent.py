@@ -2415,6 +2415,15 @@ async def agent_open_finance_sync(
         except Exception as exc:  # noqa: BLE001
             _record_sync_error(db, linked.id, exc)
             report["errors"].append(f"linked:{linked.id}:{type(exc).__name__}: {str(exc)[:300]}")
+    # Coupled automatic investments sync: same Pluggy items as the
+    # transaction sync above. Best-effort and error-isolated — its outcome
+    # is reported separately and never marks this sync job as failed.
+    from services.investments_sync import auto_sync_investments
+
+    inv_result = await auto_sync_investments(db, uid, trigger="agent")
+    report["investments_status"] = inv_result["status"]
+    report["investments_positions_synced"] = inv_result.get("positions_synced", 0)
+    report["investments_positions_created"] = inv_result.get("positions_created", 0)
     job = OFSyncJob(
         user_id=uid, status="completed" if not report["errors"] else "failed",
         trigger="agent", accounts_queued=len(linked_rows),

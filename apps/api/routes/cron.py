@@ -53,6 +53,7 @@ from services.email_service import (
     send_monthly_review_email,
     send_valuer_ceiling_alert_email,
 )
+from services.investments_sync import auto_sync_investments
 from services.market_data import get_quote
 from services.pluggy_client import is_pluggy_configured
 from services.push_service import send_push_to_user
@@ -266,6 +267,8 @@ async def run_daily_cron(
         "pluggy_accounts_synced": 0,
         "pluggy_txs_inserted": 0,
         "pluggy_txs_deduped": 0,
+        "pluggy_investments_synced": 0,
+        "pluggy_investments_users": 0,
         "recurring_generated": 0,
         "alerts_users_checked": 0,
         "push_sent": 0,
@@ -302,6 +305,7 @@ async def run_daily_cron(
         report["errors"].append(f"quotes_stage:{exc}")
 
     # 2. Sync Pluggy live linked accounts (last 14 days, 3-layer dedup)
+    pluggy_user_ids: set = set()
     report["pluggy_configured"] = is_pluggy_configured()
     if not report["pluggy_configured"]:
         report["errors"].append("pluggy_not_configured")
@@ -319,6 +323,7 @@ async def run_daily_cron(
             report["pluggy_accounts_found"] = len(linked_rows)
             since = today - timedelta(days=14)
             for linked in linked_rows:
+                pluggy_user_ids.add(linked.user_id)
                 mony_acct = _ensure_mony_account(db, linked)
                 try:
                     stats = await _sync_pluggy_account_txs(
@@ -340,6 +345,23 @@ async def run_daily_cron(
         except Exception as exc:  # noqa: BLE001
             db.rollback()
             report["errors"].append(f"pluggy_stage:{exc}")
+
+    # 2b. Automatic investments sync, coupled to the Pluggy transaction sync
+    # above: same users/items, best-effort and error-isolated (savepoint), so
+    # an investments failure never affects the transaction results.
+    if report["pluggy_configured"] and pluggy_user_ids:
+        try:
+            for inv_uid in pluggy_user_ids:
+                inv_result = await auto_sync_investments(db, inv_uid, trigger="cron")
+                if inv_result["status"] == "ok":
+                    report["pluggy_investments_users"] += 1
+                    report["pluggy_investments_synced"] += inv_result.get("positions_synced", 0)
+                elif inv_result["status"] == "error":
+                    report["errors"].append(f"investments:{inv_uid}:sync_error")
+            db.commit()
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            report["errors"].append(f"investments_stage:{exc}")
 
     # 3. Generate due recurring transactions (auto_create=True, day_of_month <= today.day)
     try:
