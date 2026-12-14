@@ -38,6 +38,28 @@ logger = logging.getLogger(__name__)
 
 FetchInvestments = Callable[[str], Awaitable[list[dict[str, Any]]]]
 
+_schema_ensured = False
+
+
+def ensure_investments_sync_schema() -> None:
+    """Create ``investment_sync_states`` if missing (idempotent, additive).
+
+    Production (Vercel serverless) has no automatic Alembic step, so — like
+    the agent API's ``ensure_agent_schema`` — the table is ensured lazily on
+    first use. Runs on its own engine connection, never on the caller's
+    session, so a DDL failure cannot poison the request transaction.
+    """
+    global _schema_ensured
+    if _schema_ensured:
+        return
+    try:
+        from database.base import engine
+
+        InvestmentSyncState.__table__.create(bind=engine, checkfirst=True)
+    except Exception:  # noqa: BLE001 — sync must proceed; state falls back to error status
+        logger.exception("Failed to ensure investment_sync_states table")
+    _schema_ensured = True
+
 AUTO_SYNC_MIN_INTERVAL = timedelta(
     minutes=int(os.getenv("INVESTMENTS_AUTO_SYNC_MIN_INTERVAL_MINUTES", "15"))
 )
@@ -235,40 +257,43 @@ async def auto_sync_investments(
     rolls back only investment rows. Returns a small report dict with
     ``status`` in {ok, debounced, no_items, error}.
     """
+    ensure_investments_sync_schema()
     try:
-        state = _get_or_create_state(db, uid)
-        if (
-            not force
-            and state.last_synced_at is not None
-            and datetime.utcnow() - state.last_synced_at < AUTO_SYNC_MIN_INTERVAL
-        ):
-            return {"status": "debounced", "positions_synced": 0, "positions_created": 0}
+        # EVERY investments-related statement runs inside this savepoint: on
+        # Postgres any failed statement aborts the whole transaction, and
+        # only a savepoint rollback restores the caller's transaction sync
+        # work untouched.
+        with db.begin_nested():
+            state = _get_or_create_state(db, uid)
+            if (
+                not force
+                and state.last_synced_at is not None
+                and datetime.utcnow() - state.last_synced_at < AUTO_SYNC_MIN_INTERVAL
+            ):
+                return {"status": "debounced", "positions_synced": 0, "positions_created": 0}
 
-        item_ids = pluggy_item_ids_for_user(db, uid)
-        if not item_ids:
-            record_sync_state(db, uid, status="no_items", trigger=trigger)
-            return {"status": "no_items", "positions_synced": 0, "positions_created": 0}
+            item_ids = pluggy_item_ids_for_user(db, uid)
+            if not item_ids:
+                record_sync_state(db, uid, status="no_items", trigger=trigger)
+                return {"status": "no_items", "positions_synced": 0, "positions_created": 0}
 
+            result = await sync_pluggy_investments_core(db, uid, item_ids, fetch=fetch)
+            record_sync_state(
+                db, uid, status="ok", trigger=trigger,
+                positions_synced=result["positions_synced"],
+            )
+            return {"status": "ok", **result}
+    except Exception as exc:  # noqa: BLE001 — isolation: never break tx sync
+        logger.exception("Auto investments sync failed for user %s (trigger=%s)", uid, trigger)
         try:
+            # The savepoint above already rolled back, so the session is
+            # usable again; record the failure in a fresh savepoint.
             with db.begin_nested():
-                result = await sync_pluggy_investments_core(db, uid, item_ids, fetch=fetch)
-        except Exception as exc:  # noqa: BLE001 — isolation: never break tx sync
-            logger.exception("Auto investments sync failed for user %s (trigger=%s)", uid, trigger)
-            try:
                 record_sync_state(
                     db, uid, status="error", trigger=trigger,
                     error=f"{type(exc).__name__}: {exc}",
                 )
-            except Exception:  # noqa: BLE001 — state bookkeeping must not raise either
-                logger.exception("Failed to record investments sync error state for user %s", uid)
-            return {"status": "error", "positions_synced": 0, "positions_created": 0}
-
-        record_sync_state(
-            db, uid, status="ok", trigger=trigger,
-            positions_synced=result["positions_synced"],
-        )
-        return {"status": "ok", **result}
-    except Exception as exc:  # noqa: BLE001 — last-resort guard for callers
-        logger.exception("Auto investments sync aborted for user %s (trigger=%s)", uid, trigger)
+        except Exception:  # noqa: BLE001 — state bookkeeping must not raise either
+            logger.exception("Failed to record investments sync error state for user %s", uid)
         return {"status": "error", "error": f"{type(exc).__name__}: {exc}",
                 "positions_synced": 0, "positions_created": 0}
