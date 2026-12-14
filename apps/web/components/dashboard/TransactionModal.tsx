@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Sparkles } from 'lucide-react'
 import { fetchAutoCategory } from '@/lib/api/insights'
 
@@ -182,28 +183,72 @@ export function TransactionModal({
     }
   }
 
-  // Close on Escape for keyboard accessibility
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // Overlay real: portal no body (ancestrais com transform/filter quebram o
+  // `fixed` e faziam o formulário abrir no meio da página), trava de rolagem,
+  // foco preso no painel e devolução do foco ao item que abriu ao fechar.
   useEffect(() => {
     if (!isOpen) return
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const panel = panelRef.current
+    const focusables = () =>
+      panel?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+      )
+    const first = focusables()?.[1] ?? focusables()?.[0]
+    first?.focus()
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusables()
+      if (!items || items.length === 0) return
+      const firstEl = items[0]
+      const lastEl = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === firstEl) {
+        e.preventDefault()
+        lastEl.focus()
+      } else if (!e.shiftKey && document.activeElement === lastEl) {
+        e.preventDefault()
+        firstEl.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = prevOverflow
+      previouslyFocused?.focus?.()
+    }
   }, [isOpen, onClose])
 
   if (!isOpen) {
     return null
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 z-50 flex items-stretch justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="transaction-modal-title"
     >
-      <div className="glass-modal max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <button
+        type="button"
+        aria-label="Fechar"
+        onClick={onClose}
+        className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm cursor-default"
+      />
+      <div
+        ref={panelRef}
+        className="tx-drawer-panel glass-modal relative w-full sm:max-w-md h-full overflow-y-auto rounded-none shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-200/60 dark:border-white/10 sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
           <h2 id="transaction-modal-title" className="text-xl font-semibold text-slate-900 dark:text-slate-100">
@@ -479,6 +524,7 @@ export function TransactionModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

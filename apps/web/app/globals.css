@@ -415,6 +415,19 @@
     padding: var(--density-pad);
   }
 
+  @keyframes tx-drawer-in {
+    from { transform: translateX(32px); opacity: 0.4; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  @media (max-width: 640px) {
+    @keyframes tx-drawer-in {
+      from { transform: translateY(24px); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  }
+  .tx-drawer-panel {
+    animation: tx-drawer-in 0.22s ease-out;
+  }
   .glass-modal {
     background:
       linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(255, 255, 255, 0.10) 100%),
