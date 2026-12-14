@@ -180,3 +180,70 @@ def test_investments_weighted_avg_price_dividends_and_b3_import_dedup(client):
     sp = client.post("/investments/sync-pluggy", headers=headers, json={})
     assert sp.status_code == 200
     assert sp.json()["positions_synced"] >= 3
+
+
+def test_pluggy_investments_sync_keeps_distinct_positions_and_current_balance(client, monkeypatch):
+    """Regression: positions sharing a normalized ticker must not overwrite
+    each other, and fixed income must be valued at the current balance."""
+    import routes.investments as inv_routes
+
+    positions = [
+        {
+            "id": "pos-cdb-a",
+            "code": "CDB",
+            "name": "CDB Banco A 110% CDI",
+            "type": "FIXED_INCOME",
+            "subtype": "CDB",
+            "quantity": 1,
+            "value": 10000.00,
+            "balance": 10450.00,
+            "institution": {"name": "Banco A"},
+        },
+        {
+            "id": "pos-cdb-b",
+            "code": "CDB",
+            "name": "CDB Banco B 100% CDI",
+            "type": "FIXED_INCOME",
+            "subtype": "CDB",
+            "quantity": 1,
+            "value": 5000.00,
+            "balance": 5300.00,
+            "institution": {"name": "Banco B"},
+        },
+        {
+            "id": "pos-tesouro",
+            "code": None,
+            "name": "TESOURO SELIC 2029",
+            "type": "FIXED_INCOME",
+            "subtype": "TREASURY",
+            "quantity": 2.5,
+            "value": None,
+            "balance": 7500.00,
+            "institution": {"name": "Banco A"},
+        },
+    ]
+
+    async def fake_fetch(item_id):
+        return positions
+
+    monkeypatch.setattr(inv_routes, "fetch_pluggy_investments", fake_fetch)
+
+    headers = _register_headers(client, "pluggy_inv_positions@example.com")
+    sp = client.post("/investments/sync-pluggy", headers=headers, json={"item_id": "item-x"})
+    assert sp.status_code == 200, sp.text
+    assert sp.json()["positions_synced"] == 3
+    assert sp.json()["positions_created"] == 3
+
+    port = client.get("/investments/portfolio", headers=headers)
+    assert port.status_code == 200
+    pdata = port.json()
+    assert pdata["summary"]["assets_count"] == 3
+    # Fixed income valued at current balance (incl. yield), not application cost
+    assert pdata["summary"]["total_value"] == 10450.00 + 5300.00 + 7500.00
+
+    # Re-sync is idempotent: same external ids update in place, no duplicates
+    sp2 = client.post("/investments/sync-pluggy", headers=headers, json={"item_id": "item-x"})
+    assert sp2.json()["positions_created"] == 0
+    port2 = client.get("/investments/portfolio", headers=headers).json()
+    assert port2["summary"]["assets_count"] == 3
+    assert port2["summary"]["total_value"] == pdata["summary"]["total_value"]

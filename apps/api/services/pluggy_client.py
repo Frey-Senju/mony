@@ -304,11 +304,20 @@ async def fetch_pluggy_investments(item_id: str) -> list[dict[str, Any]]:
         ]
 
     api_key = await get_pluggy_api_key()
+    results: list[dict[str, Any]] = []
+    page = 1
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
-        resp = await client.get(
-            f"{PLUGGY_BASE_URL}/investments",
-            params={"itemId": item_id},
-            headers={"X-API-KEY": api_key},
-        )
-        resp.raise_for_status()
-        return resp.json().get("results", [])
+        while True:
+            resp = await client.get(
+                f"{PLUGGY_BASE_URL}/investments",
+                params={"itemId": item_id, "page": page, "pageSize": 500},
+                headers={"X-API-KEY": api_key},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            results.extend(payload.get("results", []))
+            total_pages = int(payload.get("totalPages") or 1)
+            if page >= total_pages:
+                break
+            page += 1
+    return results
