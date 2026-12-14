@@ -62,6 +62,7 @@ from services.pluggy_client import (
     fetch_pluggy_item,
     fetch_pluggy_transactions,
     is_pluggy_configured,
+    normalize_pluggy_balance,
 )
 from services.ai_review_engine import run_proactive_review
 from services.recurrence_detector import detect_and_register_recurrences
@@ -238,6 +239,75 @@ def _ensure_mony_account(db: Session, linked: OFLinkedAccount) -> Account:
     logger.warning("OF linked %s relinked to Mony account %s (%s)", linked.id, acct.id, name)
     return acct
 
+def is_pluggy_anchored_account(db: Session, user_id: UUID, account_id: Optional[UUID]) -> bool:
+    """True when an Account's balance is owned by the Pluggy anchor.
+
+    Balances of Pluggy-linked accounts are refreshed from the bank's own
+    reported balance on every sync (see ``_refresh_mony_account_balance``),
+    so posting a transaction must NOT also apply a ledger delta to them —
+    the bank balance already includes the transaction, and applying the
+    delta double-counts it (this drift is what drove a Sofisa checking
+    account to an artificial -R$ 6.646,19).
+    """
+    if account_id is None:
+        return False
+    return (
+        db.query(OFLinkedAccount.id)
+        .filter(
+            OFLinkedAccount.user_id == user_id,
+            OFLinkedAccount.mony_account_id == account_id,
+            OFLinkedAccount.provider == "pluggy",
+            OFLinkedAccount.is_active.is_(True),
+        )
+        .first()
+        is not None
+    )
+
+
+async def _refresh_mony_account_balance(
+    db: Session,
+    *,
+    linked: OFLinkedAccount,
+    mony_account: Account,
+    pluggy_account_id: str,
+) -> bool:
+    """Re-anchor a Pluggy-linked account's balance to the bank-reported one.
+
+    Best-effort: any Pluggy failure leaves the stored balance untouched.
+    Accounts the user edited manually (``user_edited``) are never
+    overwritten — same convention as the item-connect flow.
+    """
+    if getattr(mony_account, "user_edited", False):
+        return False
+    item_id = linked.external_item_id
+    if not item_id:
+        return False
+    try:
+        pluggy_accounts = await fetch_pluggy_accounts(item_id)
+    except Exception as exc:  # noqa: BLE001 — balance refresh must not break tx sync
+        logger.warning("Pluggy balance fetch failed for item %s: %s", str(item_id)[-6:], exc)
+        return False
+    match = next(
+        (a for a in pluggy_accounts if str(a.get("id")) == str(pluggy_account_id)),
+        None,
+    )
+    if match is None:
+        return False
+    normalized = normalize_pluggy_balance(mony_account.type, match.get("balance"))
+    mony_account.balance = normalized
+    meta = dict(mony_account.origin_metadata or {})
+    try:
+        meta["official_balance_raw"] = float(match.get("balance") or 0)
+    except (TypeError, ValueError):
+        meta["official_balance_raw"] = None
+    meta["official_balance"] = float(normalized)
+    meta["provider"] = "pluggy"
+    meta["pluggy_account_id"] = str(pluggy_account_id)
+    meta["synced_at"] = datetime.utcnow().isoformat()
+    mony_account.origin_metadata = meta
+    return True
+
+
 async def _sync_pluggy_account_txs(
     db: Session,
     *,
@@ -384,6 +454,16 @@ async def _sync_pluggy_account_txs(
         db.add(pending)
         db.flush()
         inserted += 1
+
+    # Re-anchor the account balance to what the bank reports now. Before
+    # this, balances were only set at item-connect time and then drifted
+    # with every approved pending (double-counting the anchor).
+    await _refresh_mony_account_balance(
+        db,
+        linked=linked,
+        mony_account=mony_account,
+        pluggy_account_id=pluggy_account_id,
+    )
 
     linked.last_sync_at = datetime.utcnow()
     linked.last_sync_attempt_at = datetime.utcnow()
@@ -535,7 +615,10 @@ async def register_pluggy_item(
         last4 = re.sub(r"\D", "", raw_num)[-4:] or raw_num[-4:]
         owner = p_acct.get("owner") or ""
         fp = compute_account_fingerprint(inst_name, acct_type.value, last4, owner)
-        balance_val = Decimal(f"{float(p_acct.get('balance') or 0):.2f}")
+        balance_raw = Decimal(f"{float(p_acct.get('balance') or 0):.2f}")
+        # Mony stores credit-card balances as liabilities (negative);
+        # Pluggy usually reports the amount owed as a positive number.
+        balance_val = normalize_pluggy_balance(acct_type, balance_raw)
 
         # Check if user ALREADY linked this same bank account before (reconnect scenario!)
         existing_linked = (
@@ -591,6 +674,7 @@ async def register_pluggy_item(
             "owner_name": owner[:200] if owner else None,
             "last4": last4,
             "official_balance": float(balance_val),
+            "official_balance_raw": float(balance_raw),
             "synced_at": datetime.utcnow().isoformat(),
         }
 
@@ -685,12 +769,12 @@ async def register_pluggy_item(
                         is_active=True,
                         user_edited=False,
                         external_account_id=p_acct_id,
-                        pluggy_balance=balance_val,
+                        pluggy_balance=balance_raw,
                     )
                 )
             else:
                 existing_card.external_account_id = p_acct_id
-                existing_card.pluggy_balance = balance_val
+                existing_card.pluggy_balance = balance_raw
                 if not getattr(existing_card, "user_edited", False):
                     if credit_data.get("creditLimit"):
                         existing_card.credit_limit = limit_dec
@@ -1123,7 +1207,9 @@ async def approve_pending_open_finance(
         db.flush()
 
         acct = db.query(Account).filter(Account.id == p.mony_account_id).first()
-        if acct is not None:
+        if acct is not None and not is_pluggy_anchored_account(db, uid, acct.id):
+            # Pluggy-anchored accounts take their balance from the bank on
+            # every sync; applying the ledger delta here double-counts.
             acct.balance = Decimal(str(acct.balance or 0)) + _balance_delta(tx.type, Decimal(str(tx.amount)))
 
         cat = _resolve_category(db, uid, category_name=p.suggested_category_name or "Outros")
@@ -1237,7 +1323,7 @@ async def clean_open_finance_imported_data(
     deleted_txs = 0
     for tx in of_txs:
         acct = accts_cache.get(tx.account_id)
-        if acct is not None:
+        if acct is not None and not is_pluggy_anchored_account(db, uid, acct.id):
             acct.balance = Decimal(str(acct.balance or 0)) - _balance_delta(tx.type, Decimal(str(tx.amount)))
         tx.deleted_at = now
         deleted_txs += 1

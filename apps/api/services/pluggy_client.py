@@ -11,6 +11,7 @@ Automatically operates in:
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 import logging
 import os
 from typing import Any, Optional
@@ -21,6 +22,32 @@ logger = logging.getLogger(__name__)
 
 PLUGGY_BASE_URL = os.getenv("PLUGGY_API_URL", "https://api.pluggy.ai").rstrip("/")
 HTTP_TIMEOUT = 25.0
+
+
+def normalize_pluggy_balance(account_type: Any, raw_balance: Any) -> Decimal:
+    """Normalize a Pluggy account balance to Mony's internal convention.
+
+    Mony's convention (see ``Account.balance`` and the accounts page, which
+    simply sums balances into the consolidated net worth):
+
+    * checking / savings / investment: the balance is the money available,
+      signed as the bank reports it;
+    * credit card: the balance is a liability, so it must be stored as
+      ``-abs(amount owed)``.
+
+    Pluggy connectors are inconsistent for credit cards: most report the
+    amount owed as a *positive* number, some as negative. Storing the raw
+    value made a card with R$ 32k outstanding show up as a +R$ 32k asset.
+    Normalizing with ``-abs(...)`` is correct for both raw conventions.
+    """
+    try:
+        value = Decimal(f"{float(raw_balance or 0):.2f}")
+    except (TypeError, ValueError):
+        value = Decimal("0.00")
+    type_str = str(getattr(account_type, "value", account_type) or "").lower()
+    if "credit" in type_str:
+        return -abs(value)
+    return value
 
 
 def is_pluggy_configured() -> bool:
