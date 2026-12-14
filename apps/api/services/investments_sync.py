@@ -64,6 +64,89 @@ AUTO_SYNC_MIN_INTERVAL = timedelta(
     minutes=int(os.getenv("INVESTMENTS_AUTO_SYNC_MIN_INTERVAL_MINUTES", "15"))
 )
 
+_principal_schema_ensured = False
+
+
+def ensure_investment_principal_schema() -> None:
+    """Add ``investment_assets.principal_amount`` if missing (idempotent).
+
+    Same lazy pattern as :func:`ensure_investments_sync_schema`: production
+    (Vercel serverless) has no Alembic step, so the additive column is
+    ensured on first use, on its own engine connection.
+    """
+    global _principal_schema_ensured
+    if _principal_schema_ensured:
+        return
+    try:
+        import sqlalchemy as sa
+        from database.base import engine
+
+        with engine.begin() as conn:
+            inspector = sa.inspect(conn)
+            columns = {c["name"] for c in inspector.get_columns("investment_assets")}
+            if "principal_amount" not in columns:
+                conn.execute(
+                    sa.text(
+                        "ALTER TABLE investment_assets "
+                        "ADD COLUMN principal_amount NUMERIC(18, 2)"
+                    )
+                )
+    except Exception:  # noqa: BLE001 — sync must proceed; principal stays unset
+        logger.exception("Failed to ensure investment_assets.principal_amount column")
+    _principal_schema_ensured = True
+
+
+def _resolve_principal(
+    pos: dict[str, Any],
+    existing: Optional[InvestmentAsset],
+    *,
+    balance: Decimal,
+    qty: Decimal,
+    old_qty: Decimal = Decimal("0"),
+    is_new: bool,
+) -> Optional[Decimal]:
+    """Principal (valor aplicado) for a synced fixed-income position.
+
+    Source order (Pluggy Investment fields):
+    1. ``amountOriginal`` — amount originally invested; reported through
+       Open Finance, so it wins whenever present.
+    2. ``amountProfit`` — net profit to date; NOT shared through Open
+       Finance (always null there), but direct connectors return it, so
+       principal = balance - profit.
+    3. Previously stored principal, scaled proportionally when the
+       quantity changed (partial redemption keeps the same unit cost).
+    4. First sight without provider data: baseline at the current balance
+       (yield starts counting from the first sync — honest, never
+       fabricated retroactively).
+    """
+    raw_original = pos.get("amountOriginal")
+    if raw_original is not None:
+        try:
+            original = Decimal(str(raw_original))
+        except Exception:  # noqa: BLE001 — malformed provider value
+            original = Decimal("0")
+        if original > 0:
+            return original
+
+    raw_profit = pos.get("amountProfit")
+    if raw_profit is not None:
+        try:
+            derived = balance - Decimal(str(raw_profit))
+        except Exception:  # noqa: BLE001
+            derived = Decimal("0")
+        if derived > 0:
+            return derived
+
+    if existing is not None and existing.principal_amount:
+        stored = Decimal(str(existing.principal_amount))
+        if old_qty > 0 and qty != old_qty:
+            return (stored * qty / old_qty).quantize(Decimal("0.01"))
+        return stored
+
+    if is_new:
+        return balance
+    return None
+
 
 def pluggy_item_ids_for_user(db: Session, uid: UUID) -> list[str]:
     """Distinct Pluggy item ids from the user's active linked accounts."""
@@ -92,6 +175,7 @@ async def sync_pluggy_investments_core(
     paths) must wrap this in a savepoint, as :func:`auto_sync_investments`
     does.
     """
+    ensure_investment_principal_schema()
     fetch_fn = fetch or _default_fetch
     synced = 0
     created = 0
@@ -170,7 +254,8 @@ async def sync_pluggy_investments_core(
                     # positions collapsed into a single stored asset.
                     # (Guard from PR #24, preserved in the shared core.)
                     existing = None
-            if existing is None:
+            is_new_asset = existing is None
+            if is_new_asset:
                 existing = InvestmentAsset(
                     user_id=uid,
                     ticker=ticker,
@@ -184,12 +269,34 @@ async def sync_pluggy_investments_core(
                 db.flush()
                 created += 1
 
+            old_qty = Decimal(str(existing.quantity or 0))
             existing.quantity = qty
             if cls == "fixed_income":
                 # The portfolio values fixed income at quantity * average_price
                 # (no live quote), so track the current balance per unit or the
                 # tab permanently shows the stale application cost.
                 existing.average_price = balance / qty
+                # Principal is what turns balance into yield: without it the
+                # portfolio's cost basis equals the balance and the accrued
+                # income ("proventos" of a CDB) computes to zero forever.
+                principal = _resolve_principal(
+                    pos,
+                    existing if not is_new_asset else None,
+                    balance=balance,
+                    qty=qty,
+                    old_qty=old_qty,
+                    is_new=is_new_asset,
+                )
+                if principal is not None:
+                    existing.principal_amount = principal
+                due = pos.get("dueDate")
+                if due and existing.maturity_date is None:
+                    try:
+                        existing.maturity_date = datetime.fromisoformat(
+                            str(due).replace("Z", "+00:00")
+                        ).date()
+                    except ValueError:
+                        pass
             elif float(existing.average_price or 0) == 0:
                 existing.average_price = unit_price
             if ext_id:

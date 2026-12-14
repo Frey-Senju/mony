@@ -55,6 +55,7 @@ interface PortfolioSummary {
   day_change_pct: number
   dividends_12m: number
   dividends_total: number
+  fixed_income_accrued_income: number
   monthly_avg_dividends: number
   yield_on_cost_pct: number
   assets_count: number
@@ -82,6 +83,8 @@ interface EnrichedAsset {
   pe_ratio?: number | null
   pvp_ratio?: number | null
   dividends_12m: number
+  principal_amount?: number | null
+  accrued_income: number
   yoc_pct: number
   logo_url?: string | null
   quote_source: string
@@ -647,8 +650,8 @@ function InvestmentsContent() {
         </div>
       )}
 
-      {/* 5 Consolidated KPI Cards (Investidor10 Style) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 6 Consolidated KPI Cards (Investidor10 Style) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div className="glass-card p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Patrimônio Total</p>
           <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 money-value">
@@ -692,6 +695,16 @@ function InvestmentsContent() {
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             Média {brl(s?.monthly_avg_dividends || 0)}/mês · YoC <strong>{(s?.yield_on_cost_pct || 0).toFixed(2)}%</strong>
+          </p>
+        </div>
+
+        <div className="glass-card p-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Rendimento Renda Fixa</p>
+          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 money-value">
+            {brl(s?.fixed_income_accrued_income || 0)}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1">
+            Acumulado desde a aplicação (saldo atual − valor aplicado), já líquido de IR/IOF provisionado
           </p>
         </div>
 
@@ -1050,6 +1063,11 @@ function InvestmentsContent() {
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums font-bold text-slate-900 dark:text-white">
                         {brl(a.current_value)}
+                        {a.asset_class === 'fixed_income' && a.principal_amount != null && (
+                          <p className="text-[10px] font-medium text-slate-500">
+                            aplicado {brl(a.principal_amount)}
+                          </p>
+                        )}
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums">
                         <p

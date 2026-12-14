@@ -51,6 +51,7 @@ from services.market_data import (
     normalize_ticker,
 )
 from services.investments_sync import (
+    ensure_investment_principal_schema,
     ensure_investments_sync_schema,
     pluggy_item_ids_for_user,
     record_sync_state,
@@ -284,6 +285,7 @@ async def get_investments_portfolio(
     db: Session = Depends(get_db),
 ):
     """Return full Investidor10-style portfolio summary, allocation, 12m dividends, and enriched assets."""
+    ensure_investment_principal_schema()
     uid = parse_uuid(user_id, "user_id")
     assets = (
         db.query(InvestmentAsset)
@@ -327,11 +329,20 @@ async def get_investments_portfolio(
     total_value = 0.0
     total_cost = 0.0
     total_day_change = 0.0
+    fixed_income_income = 0.0
 
     for a in assets:
         qty = float(a.quantity or 0)
         avg = float(a.average_price or 0)
         cost = round(qty * avg, 2)
+        principal = float(a.principal_amount) if a.principal_amount else None
+        if a.asset_class == "fixed_income" and principal:
+            # For synced fixed income, average_price tracks the current
+            # balance per unit (no live quote), so qty * avg == balance and
+            # the gain would always be zero. The real cost basis is the
+            # principal originally invested (Pluggy amountOriginal); the
+            # difference is the accrued income (rendimento/provento).
+            cost = round(principal, 2)
         quote = (
             await get_quote(db, a.ticker, asset_class=a.asset_class, force_refresh=refresh)
             if a.asset_class != "fixed_income"
@@ -351,6 +362,9 @@ async def get_investments_portfolio(
         cur_val = round(qty * cur_price, 2)
         gain = round(cur_val - cost, 2)
         gain_pct = round((gain / cost) * 100, 2) if cost > 0 else 0.0
+        accrued_income = gain if a.asset_class == "fixed_income" and principal else 0.0
+        if a.asset_class == "fixed_income" and qty > 0:
+            fixed_income_income = round(fixed_income_income + accrued_income, 2)
         a_div_12m = round(div_by_asset_12m.get(a.id, 0.0), 2)
         yoc_pct = round((a_div_12m / cost) * 100, 2) if cost > 0 else 0.0
 
@@ -378,6 +392,8 @@ async def get_investments_portfolio(
             "pe_ratio": quote.get("pe_ratio") if quote else None,
             "pvp_ratio": quote.get("pvp_ratio") if quote else None,
             "dividends_12m": a_div_12m,
+            "principal_amount": round(principal, 2) if principal else None,
+            "accrued_income": round(accrued_income, 2),
             "yoc_pct": yoc_pct,
             "logo_url": a.logo_url or (quote.get("logo_url") if quote else None),
             "quote_source": quote.get("source") if quote else ("fixed" if a.asset_class == "fixed_income" else "manual"),
@@ -434,6 +450,7 @@ async def get_investments_portfolio(
             "day_change_pct": day_change_pct,
             "dividends_12m": round(div_total_12m, 2),
             "dividends_total": round(div_total_all, 2),
+            "fixed_income_accrued_income": round(fixed_income_income, 2),
             "monthly_avg_dividends": round(div_total_12m / 12.0, 2),
             "yield_on_cost_pct": round((div_total_12m / total_cost) * 100, 2) if total_cost > 0 else 0.0,
             "assets_count": len([a for a in enriched_assets if a["quantity"] > 0]),
