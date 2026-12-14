@@ -935,6 +935,34 @@ class CategoryRule(Base):
     user = relationship("User")
 
 
+class InvestmentSyncState(Base):
+    """Per-user state of the automatic Pluggy investments sync.
+
+    One row per user: drives the debounce window between automatic syncs
+    (webhook bursts must not hammer Pluggy) and keeps the last outcome for
+    diagnosis. The manual "Sync Corretoras" button ignores the window.
+    """
+
+    __tablename__ = "investment_sync_states"
+
+    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    last_synced_at = Column(DateTime, nullable=True)
+    last_status = Column(String(20), nullable=True)  # ok | error | debounced | no_items
+    last_trigger = Column(String(20), nullable=True)  # webhook | cron | agent | manual | connect
+    last_error = Column(Text, nullable=True)
+    positions_synced = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
 class InvestmentTarget(Base):
     """User target allocation % per investment asset class (for smart rebalancing)."""
 
