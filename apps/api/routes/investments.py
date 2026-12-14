@@ -51,6 +51,7 @@ from services.market_data import (
     normalize_ticker,
 )
 from services.investments_sync import (
+    ensure_investments_sync_schema,
     pluggy_item_ids_for_user,
     record_sync_state,
     sync_pluggy_investments_core,
@@ -927,6 +928,7 @@ async def sync_pluggy_investments(
     automatically alongside the Open Finance transaction sync.
     """
     uid = parse_uuid(user_id, "user_id")
+    ensure_investments_sync_schema()
     item_ids: list[str] = []
     if payload and payload.item_id:
         item_ids = [payload.item_id]

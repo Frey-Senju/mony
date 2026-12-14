@@ -194,6 +194,54 @@ def test_cron_syncs_investments_with_transactions(client, db_session, monkeypatc
     assert float(petr4["quantity"]) == 300.0
 
 
+def test_auto_sync_failure_preserves_callers_uncommitted_work(client, db_session):
+    """Regression (production incident): on Postgres a failed statement
+    aborts the whole transaction. The auto sync must confine its failures
+    to its savepoint so the caller's uncommitted transaction-sync work
+    still commits afterwards."""
+    import asyncio
+    from uuid import uuid4
+
+    from database.models import Notification, NotificationType
+
+    headers = _register_headers(client, "auto_inv_savepoint@example.com")
+    _connect_item(client, headers)
+    _expire_debounce(db_session)
+
+    state = db_session.query(InvestmentSyncState).first()
+    uid = state.user_id
+
+    # Simulate the transaction sync's uncommitted work in the same session.
+    db_session.add(
+        Notification(
+            id=uuid4(),
+            user_id=uid,
+            type=NotificationType.CUSTOM,
+            title="tx sync marker",
+            message="must survive the investments failure",
+            is_read=False,
+        )
+    )
+    db_session.flush()
+
+    async def failing_fetch(item_id):
+        raise RuntimeError("boom mid auto sync")
+
+    result = asyncio.run(
+        inv_sync_service.auto_sync_investments(
+            db_session, uid, trigger="webhook", fetch=failing_fetch
+        )
+    )
+    assert result["status"] == "error"
+
+    # The caller's session is still usable and its work commits.
+    db_session.commit()
+    titles = {n.title for n in db_session.query(Notification).filter(Notification.user_id == uid).all()}
+    assert "tx sync marker" in titles
+    state = db_session.query(InvestmentSyncState).filter(InvestmentSyncState.user_id == uid).first()
+    assert state.last_status == "error"
+
+
 def test_repeated_auto_syncs_do_not_duplicate_positions(client, db_session):
     headers = _register_headers(client, "auto_inv_idempotent@example.com")
     _connect_item(client, headers)
