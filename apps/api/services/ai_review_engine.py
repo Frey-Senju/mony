@@ -521,7 +521,7 @@ def run_proactive_review(
                 title=f"Limite elevado em {card.name} ({payload['usage_pct']}% comprometido)",
                 reason=(
                     f"Entre fatura aberta e parcelas futuras, você comprometeu R$ {payload['total_committed']:,.2f} "
-                    f"do limite de R$ {payload['credit_limit']:,.2f}. Considere revisar o limite ou priorizar débito/PIX até o dia {card.best_buy_day}."
+                    f"do limite de R$ {payload['credit_limit']:,.2f}. Considere revisar o limite ou priorizar débito/PIX até o dia {payload['best_buy_day']}."
                 ).replace(",", "X").replace(".", ",").replace("X", "."),
                 current_snapshot={"usage_pct": payload["usage_pct"], "credit_limit": payload["credit_limit"]},
                 proposed_patch={"review_ack": True},
