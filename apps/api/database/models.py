@@ -821,6 +821,12 @@ class InvestmentAsset(Base):
     currency = Column(String(3), nullable=False, default="BRL")
     quantity = Column(Numeric(18, 6), nullable=False, default=0)
     average_price = Column(Numeric(15, 4), nullable=False, default=0)
+    # Total principal (amount originally invested) for the position, when the
+    # provider reports it (Pluggy `amountOriginal`). For fixed income the
+    # accrued income ("provento") is balance - principal; without it the
+    # sync values the position at its current balance and the yield is
+    # invisible (average_price tracks balance/unit, so cost == value).
+    principal_amount = Column(Numeric(18, 2), nullable=True)
     indexer = Column(String(20), nullable=True)  # CDI | IPCA | PRE | SELIC
     indexer_rate = Column(Numeric(8, 4), nullable=True)
     maturity_date = Column(Date, nullable=True)

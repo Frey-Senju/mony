@@ -75,6 +75,7 @@ from database.models import (
     TransactionCategory,
     TransactionType,
 )
+from services.investments_sync import ensure_investment_principal_schema
 from services.market_data import classify_b3_ticker, normalize_ticker
 from services.pluggy_client import (
     fetch_pluggy_accounts,
@@ -1168,6 +1169,7 @@ async def agent_open_finance_investments(
     """
     require_scope(actor, "finance:read")
     ensure_agent_schema(db)
+    ensure_investment_principal_schema()
     uid = actor.user_id
     configured = is_pluggy_configured()
 
@@ -1253,6 +1255,12 @@ async def agent_open_finance_investments(
                     "quantity": float(qty),
                     "value": float(unit_val),
                     "balance": float(balance),
+                    "amount": pos.get("amount"),
+                    "amount_original": pos.get("amountOriginal"),
+                    "amount_profit": pos.get("amountProfit"),
+                    "taxes": pos.get("taxes"),
+                    "taxes2": pos.get("taxes2"),
+                    "due_date": pos.get("dueDate"),
                     "rate": pos.get("rate"),
                     "rate_type": pos.get("rateType"),
                     "institution_name": (pos.get("institution") or {}).get("name"),
@@ -1288,6 +1296,7 @@ async def agent_open_finance_investments(
                 "broker": a.broker,
                 "quantity": float(a.quantity or 0),
                 "average_price": float(a.average_price or 0),
+                "principal_amount": float(a.principal_amount) if a.principal_amount else None,
                 "stored_value": float(value),
                 "external_id_suffix": a.external_id[-6:] if a.external_id else None,
                 "deleted": a.deleted_at is not None,
