@@ -133,6 +133,21 @@ async def sync_pluggy_investments_core(
                     )
                     .first()
                 )
+                if (
+                    existing is not None
+                    and ext_id
+                    and existing.external_id
+                    and existing.external_id != ext_id
+                ):
+                    # The ticker+broker fallback is only safe for legacy
+                    # assets that were never synced (no external_id). Bank
+                    # fixed-income positions (e.g. Sofisa CDBs via Open
+                    # Finance) all share the same name-derived ticker and
+                    # broker, so the fallback hijacked the asset created
+                    # for a sibling position and overwrote it — dozens of
+                    # positions collapsed into a single stored asset.
+                    # (Guard from PR #24, preserved in the shared core.)
+                    existing = None
             if existing is None:
                 existing = InvestmentAsset(
                     user_id=uid,
