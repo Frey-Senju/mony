@@ -247,3 +247,52 @@ def test_pluggy_investments_sync_keeps_distinct_positions_and_current_balance(cl
     port2 = client.get("/investments/portfolio", headers=headers).json()
     assert port2["summary"]["assets_count"] == 3
     assert port2["summary"]["total_value"] == pdata["summary"]["total_value"]
+
+
+def test_pluggy_sync_bank_cdbs_same_name_do_not_collapse(client, monkeypatch):
+    """Regression (Sofisa case): Open Finance bank CDBs arrive with code=None
+    and institution=None, so every position derives the SAME ticker and the
+    SAME broker ('Pluggy / B3'). The ticker+broker fallback must not hijack
+    the asset created for a sibling position in the same sync."""
+    import routes.investments as inv_routes
+
+    positions = [
+        {
+            "id": f"pos-sofisa-{i}",
+            "code": None,
+            "name": "CDB - BANCO SOFISA S.A.",
+            "type": "FIXED_INCOME",
+            "subtype": "CDB",
+            "quantity": qty,
+            "value": unit,
+            "balance": bal,
+            "rate": 110,
+            "rateType": "CDI",
+            "institution": None,
+        }
+        for i, (qty, unit, bal) in enumerate(
+            [(3062, 1.31, 4011.36), (1200, 1.2913, 1549.59), (300, 1.2987, 389.61)]
+        )
+    ]
+
+    async def fake_fetch(item_id):
+        return positions
+
+    monkeypatch.setattr(inv_routes, "fetch_pluggy_investments", fake_fetch)
+
+    headers = _register_headers(client, "pluggy_sofisa_cdbs@example.com")
+    sp = client.post("/investments/sync-pluggy", headers=headers, json={"item_id": "item-sofisa"})
+    assert sp.status_code == 200, sp.text
+    assert sp.json()["positions_synced"] == 3
+    assert sp.json()["positions_created"] == 3
+
+    port = client.get("/investments/portfolio", headers=headers).json()
+    assert port["summary"]["assets_count"] == 3
+    assert abs(port["summary"]["total_value"] - (4011.36 + 1549.59 + 389.61)) < 0.50  # avg_price has 4-decimal storage precision
+
+    # Re-sync idempotent: external ids update in place.
+    sp2 = client.post("/investments/sync-pluggy", headers=headers, json={"item_id": "item-sofisa"})
+    assert sp2.json()["positions_created"] == 0
+    port2 = client.get("/investments/portfolio", headers=headers).json()
+    assert port2["summary"]["assets_count"] == 3
+    assert port2["summary"]["total_value"] == port["summary"]["total_value"]
