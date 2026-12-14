@@ -1881,6 +1881,7 @@ class MirrorRecurring(BaseModel):
     description: str = Field(min_length=1, max_length=255)
     amount: Decimal = Field(gt=0)
     type: str = Field(default="expense", pattern=r"^(expense|income)$")
+    last_generated_month: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")
     category_name: Optional[str] = Field(default=None, max_length=100)
     day_of_month: int = Field(default=5, ge=1, le=31)
     payment_method: Optional[str] = Field(default=None, max_length=30)
@@ -2098,6 +2099,10 @@ async def agent_sheet_mirror(
         rule.category_name = item.category_name
         rule.payment_method = item.payment_method
         rule.frequency = item.frequency
+        if item.last_generated_month:
+            # Anchor for yearly rules: the projection fires a yearly rule
+            # only in the month of its last generation (anniversary).
+            rule.last_generated_month = item.last_generated_month
         rule.day_of_month = item.day_of_month
         rule.is_active = item.is_active
         rule.auto_create = False

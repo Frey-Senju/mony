@@ -478,6 +478,32 @@ def test_projection_dedupes_forecast_real_and_card_invoice(client, db_session):
     assert any("CLARO" in t.upper() for t in titles)
 
 
+def test_mirror_income_rule_and_yearly_anchor(client, db_session):
+    headers = _auth(client, "mirror_income@example.com")
+    user = _user(db_session, "mirror_income@example.com")
+    acct_id = _make_account(client, headers, "Conta Mirror", "checking", 0)
+    key = _make_key(client, headers, AGENT_SCOPES)
+    agent = {"Authorization": f"Bearer {key}", "Idempotency-Key": "mirror-inc-1"}
+    payload = {
+        "source": "test",
+        "recurring": [
+            {"description": "Salário Teste", "amount": 4500.0, "type": "income",
+             "day_of_month": 5, "frequency": "monthly", "account_name": "Conta Mirror"},
+            {"description": "Anuidade Teste", "amount": 384.0, "type": "expense",
+             "day_of_month": 25, "frequency": "yearly", "account_name": "Conta Mirror",
+             "last_generated_month": "2026-06"},
+        ],
+    }
+    r = client.post("/agent/v1/sync/sheet-mirror", headers=agent, json=payload)
+    assert r.status_code == 200, r.text
+    assert r.json()["recurring_upserted"] == 2
+    db_session.expire_all()
+    rules = {r.description: r for r in db_session.query(RecurringRule).filter(RecurringRule.user_id == user.id).all()}
+    assert rules["Salário Teste"].type == TransactionType.INCOME
+    assert rules["Anuidade Teste"].last_generated_month == "2026-06"
+    assert acct_id is not None
+
+
 def test_agent_merge_requires_mirror_scope(client, db_session):
     headers = _auth(client, "merge_scope@example.com")
     source_id = _make_account(client, headers, "A", "credit_card", 0)
