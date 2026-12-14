@@ -60,6 +60,7 @@ from database.models import (
     CreditCard,
     Debt,
     Goal,
+    InvestmentAsset,
     OFConsent,
     OFInstitution,
     OFLinkedAccount,
@@ -74,7 +75,12 @@ from database.models import (
     TransactionCategory,
     TransactionType,
 )
-from services.pluggy_client import fetch_pluggy_item, is_pluggy_configured
+from services.market_data import classify_b3_ticker, normalize_ticker
+from services.pluggy_client import (
+    fetch_pluggy_investments,
+    fetch_pluggy_item,
+    is_pluggy_configured,
+)
 from utils.auth import verify_token
 from utils.uuid_utils import parse_uuid
 
@@ -1140,6 +1146,160 @@ async def agent_open_finance_status(
             for job in jobs
         ],
         "diagnosis": sorted(set(diagnosis)),
+    }
+
+
+@router.get("/open-finance/investments")
+async def agent_open_finance_investments(
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    """Diagnose why Pluggy investment positions may not reach the tab.
+
+    Read-only. For every linked Pluggy item, fetches the live positions the
+    same way ``POST /investments/sync-pluggy`` does and replays that sync's
+    store/skip rules in memory, so a position that Pluggy returns but the
+    sync would silently drop is visible with the exact reason. Also returns
+    what is actually stored in ``investment_assets`` (including soft-deleted
+    rows) so "synced but not displayed" is distinguishable from "never
+    returned by Pluggy". No credentials, no full item ids, no writes.
+    """
+    require_scope(actor, "finance:read")
+    ensure_agent_schema(db)
+    uid = actor.user_id
+    configured = is_pluggy_configured()
+
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid, OFLinkedAccount.provider == "pluggy")
+        .order_by(OFLinkedAccount.created_at.asc())
+        .all()
+    )
+    item_ids = sorted({r.external_item_id for r in linked_rows if r.external_item_id})
+    institution_by_item = {}
+    for row in linked_rows:
+        if row.external_item_id and row.external_item_id not in institution_by_item:
+            inst = (
+                db.query(OFInstitution)
+                .filter(OFInstitution.id == row.institution_id)
+                .first()
+            )
+            institution_by_item[row.external_item_id] = {
+                "institution_name": inst.name if inst else None,
+                "account_types": [],
+                "last4": [],
+            }
+        if row.external_item_id:
+            entry = institution_by_item[row.external_item_id]
+            entry["account_types"].append(row.account_type)
+            entry["last4"].append(row.account_number_last4)
+
+    items: list[dict[str, Any]] = []
+    for item_id in item_ids:
+        entry: dict[str, Any] = {
+            "item_id_suffix": item_id[-6:],
+            **institution_by_item.get(item_id, {}),
+        }
+        if not configured or item_id.startswith("sandbox-"):
+            entry["checked"] = False
+            entry["reason"] = "pluggy_not_configured_or_sandbox"
+            items.append(entry)
+            continue
+        try:
+            positions = await fetch_pluggy_investments(item_id)
+        except Exception as exc:  # noqa: BLE001 - diagnosis must not 500
+            entry["checked"] = True
+            entry["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+            items.append(entry)
+            continue
+        summarized: list[dict[str, Any]] = []
+        total_balance = Decimal("0")
+        for pos in positions:
+            # Replay sync_pluggy_investments' derivation/skip rules verbatim.
+            raw_code = pos.get("code") or pos.get("isin") or pos.get("name") or "ATIVO"
+            ticker = normalize_ticker(str(raw_code))
+            p_type = str(pos.get("type") or "").upper()
+            p_sub = str(pos.get("subtype") or "").upper()
+            if p_type == "FIXED_INCOME" or p_sub in ("CDB", "LCI", "LCA", "TREASURY"):
+                cls = "fixed_income"
+            elif "REAL_ESTATE" in p_sub or "FII" in p_sub:
+                cls = "fii"
+            elif "ETF" in p_sub:
+                cls = "etf"
+            elif "BDR" in p_sub:
+                cls = "bdr"
+            else:
+                cls = classify_b3_ticker(ticker)
+            qty = Decimal(str(pos.get("quantity") or 1))
+            unit_val = Decimal(str(pos.get("value") or 0))
+            balance = Decimal(str(pos.get("balance") or 0))
+            if balance <= 0 and unit_val > 0 and qty > 0:
+                balance = unit_val * qty
+            skip_reason = None
+            if not ticker:
+                skip_reason = "empty_ticker"
+            elif qty <= 0 or balance <= 0:
+                skip_reason = "non_positive_quantity_or_balance"
+            total_balance += balance
+            summarized.append(
+                {
+                    "pluggy_id_suffix": str(pos.get("id") or "")[-6:] or None,
+                    "code": pos.get("code"),
+                    "name": pos.get("name"),
+                    "type": pos.get("type"),
+                    "subtype": pos.get("subtype"),
+                    "quantity": float(qty),
+                    "value": float(unit_val),
+                    "balance": float(balance),
+                    "rate": pos.get("rate"),
+                    "rate_type": pos.get("rateType"),
+                    "institution_name": (pos.get("institution") or {}).get("name"),
+                    "derived_ticker": ticker,
+                    "derived_asset_class": cls,
+                    "sync_would_store": skip_reason is None,
+                    "sync_skip_reason": skip_reason,
+                }
+            )
+        entry["checked"] = True
+        entry["positions_count"] = len(positions)
+        entry["positions_total_balance"] = float(total_balance)
+        entry["positions"] = summarized
+        items.append(entry)
+
+    stored_rows = (
+        db.query(InvestmentAsset)
+        .filter(InvestmentAsset.user_id == uid)
+        .order_by(InvestmentAsset.broker.asc(), InvestmentAsset.ticker.asc())
+        .all()
+    )
+    stored: list[dict[str, Any]] = []
+    active_total = Decimal("0")
+    for a in stored_rows:
+        value = (a.quantity or Decimal("0")) * (a.average_price or Decimal("0"))
+        if a.deleted_at is None:
+            active_total += value
+        stored.append(
+            {
+                "ticker": a.ticker,
+                "name": a.name,
+                "asset_class": a.asset_class,
+                "broker": a.broker,
+                "quantity": float(a.quantity or 0),
+                "average_price": float(a.average_price or 0),
+                "stored_value": float(value),
+                "external_id_suffix": a.external_id[-6:] if a.external_id else None,
+                "deleted": a.deleted_at is not None,
+                "updated_at": _iso(a.updated_at),
+            }
+        )
+
+    return {
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "pluggy_configured": configured,
+        "pluggy_items": items,
+        "stored_assets": stored,
+        "stored_active_count": sum(1 for a in stored_rows if a.deleted_at is None),
+        "stored_active_total_value": float(active_total),
     }
 
 
