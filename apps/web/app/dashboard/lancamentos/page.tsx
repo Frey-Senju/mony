@@ -43,6 +43,24 @@ function formatBRDate(iso?: string | null): string {
   return d && m && y ? `${d}/${m}/${y}` : iso
 }
 
+const PAYMENT_LABELS: Record<string, string> = {
+  credit_card: 'Cartão de crédito',
+  debit_card: 'Cartão de débito',
+  pix: 'Pix',
+  boleto: 'Boleto',
+  cash: 'Dinheiro',
+  transfer: 'Transferência',
+  ted: 'TED',
+  doc: 'DOC',
+}
+
+function dayLabel(isoDate: string): string {
+  const d = new Date(`${isoDate}T12:00:00`)
+  if (Number.isNaN(d.getTime())) return formatBRDate(isoDate)
+  const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' }).format(d)
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} · ${formatBRDate(isoDate)}`
+}
+
 interface Account {
   id: string
   name: string
@@ -136,6 +154,30 @@ function LancamentosContent() {
   const totalOut = visible
     .filter((t) => t.type === 'expense')
     .reduce((s, t) => s + Number(t.amount || 0), 0)
+
+  // Agrupa por dia (visible já vem ordenado por data desc), com líquido do dia.
+  const dayGroups = useMemo(() => {
+    const map = new Map<string, Transaction[]>()
+    for (const t of visible) {
+      const day = (t.transaction_date || '').slice(0, 10) || 'sem-data'
+      const arr = map.get(day)
+      if (arr) arr.push(t)
+      else map.set(day, [t])
+    }
+    return Array.from(map.entries()).map(([date, items]) => ({
+      date,
+      items,
+      net: items.reduce(
+        (s, t) => s + (t.type === 'income' ? Number(t.amount || 0) : -Number(t.amount || 0)),
+        0
+      ),
+    }))
+  }, [visible])
+
+  const categoryOf = useCallback(
+    (t: Transaction) => categories.find((c) => c.id === t.category_id),
+    [categories]
+  )
 
   const handleSave = async (data: Partial<Transaction>) => {
     if (editing) {
@@ -265,30 +307,35 @@ function LancamentosContent() {
         </div>
       </div>
 
-      {/* Totais do filtro */}
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="glass-card p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      {/* Resumo do mês — faixa única integrada, sem cartões separados */}
+      <div
+        className="glass-card px-4 sm:px-5 py-3 flex items-center justify-between gap-3 overflow-x-auto"
+        aria-label="Resumo do mês"
+      >
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Entradas
           </p>
-          <p className="text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-300 money-value">
+          <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 money-value whitespace-nowrap">
             {brl(totalIn)}
           </p>
         </div>
-        <div className="glass-card p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Saídas
           </p>
-          <p className="text-sm sm:text-base font-bold text-rose-700 dark:text-rose-300 money-value">
+          <p className="text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 money-value whitespace-nowrap">
             {brl(totalOut)}
           </p>
         </div>
-        <div className="glass-card p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 text-right">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Sobra
           </p>
           <p
-            className={`text-sm sm:text-base font-bold money-value ${
+            className={`text-base sm:text-lg font-bold money-value whitespace-nowrap ${
               totalIn - totalOut >= 0
                 ? 'text-emerald-700 dark:text-emerald-300'
                 : 'text-rose-700 dark:text-rose-300'
@@ -299,11 +346,11 @@ function LancamentosContent() {
         </div>
       </div>
 
-      {/* Cartões */}
+      {/* Lista agrupada por dia — painel único contínuo */}
       {loading && visible.length === 0 ? (
-        <div className="space-y-2" aria-busy="true" aria-label="Carregando lançamentos">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="glass-card h-20 animate-pulse" />
+        <div className="glass-card overflow-hidden" aria-busy="true" aria-label="Carregando lançamentos">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 animate-pulse border-b border-slate-900/5 dark:border-white/5 last:border-0" />
           ))}
         </div>
       ) : visible.length === 0 ? (
@@ -313,54 +360,96 @@ function LancamentosContent() {
           <strong>Escanear</strong> para adicionar.
         </div>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {visible.map((t) => (
-            <li key={t.id} className="glass-card p-4">
-              <div className="flex items-start justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditing(t)
-                    setModalOpen(true)
-                  }}
-                  aria-label={`Editar ${t.description}`}
-                  className="flex-1 min-w-0 text-left min-h-[44px]"
+        <div className="glass-card overflow-hidden">
+          {dayGroups.map((group) => (
+            <section key={group.date} aria-label={dayLabel(group.date)}>
+              <header className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-900/5 dark:border-white/8">
+                <h2 className="text-xs sm:text-[13px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300 truncate">
+                  {dayLabel(group.date)}
+                </h2>
+                <span
+                  className={`text-xs sm:text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+                    group.net >= 0
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
                 >
-                  <p className="font-semibold text-slate-900 dark:text-white truncate">
-                    {t.description}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                    {formatBRDate(t.transaction_date)}
-                    {t.category_name ? ` · ${t.category_name}` : ''}
-                    {accountName(t.account_id) ? ` · ${accountName(t.account_id)}` : ''}
-                    {t.installment_total
-                      ? ` · ${t.installment_number}/${t.installment_total}`
-                      : ''}
-                  </p>
-                </button>
-                <div className="text-right shrink-0">
-                  <p
-                    className={`font-bold tabular-nums money-value ${
-                      t.type === 'income'
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-rose-700 dark:text-rose-300'
-                    }`}
-                  >
-                    {t.type === 'income' ? '+' : '-'} {brl(Number(t.amount))}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(t)}
-                    aria-label={`Excluir ${t.description}`}
-                    className="min-w-[44px] min-h-[44px] -mr-2 grid place-items-center rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </li>
+                  {group.net >= 0 ? '+' : '−'} {brl(Math.abs(group.net))}
+                </span>
+              </header>
+              <ul className="divide-y divide-slate-900/5 dark:divide-white/5">
+                {group.items.map((t) => {
+                  const cat = categoryOf(t)
+                  const color = t.category_color || cat?.color || '#64748B'
+                  const icon = t.category_icon || cat?.icon
+                  const meta = [
+                    t.category_name || cat?.name,
+                    accountName(t.account_id),
+                    t.payment_method ? PAYMENT_LABELS[t.payment_method] || t.payment_method : null,
+                    t.installment_total ? `Parcela ${t.installment_number}/${t.installment_total}` : null,
+                  ].filter(Boolean) as string[]
+                  return (
+                    <li key={t.id}>
+                      <div className="group flex items-center gap-3 px-4 sm:px-5 py-3 transition-colors hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04] focus-within:bg-slate-900/[0.03] dark:focus-within:bg-white/[0.04]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(t)
+                            setModalOpen(true)
+                          }}
+                          aria-label={`Editar ${t.description}`}
+                          className="flex flex-1 min-w-0 items-center gap-3 text-left min-h-[44px] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-10 h-10 shrink-0 rounded-full grid place-items-center text-base font-semibold text-white shadow-sm"
+                            style={{ backgroundColor: color }}
+                          >
+                            {icon || (t.category_name || t.description || '?').charAt(0).toUpperCase()}
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block font-medium text-[15px] leading-snug text-slate-900 dark:text-white truncate">
+                              {t.description}
+                            </span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="truncate">{meta.join(' · ') || 'Sem categoria'}</span>
+                              <span
+                                className={`inline-flex items-center rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${
+                                  t.is_reconciled
+                                    ? 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300'
+                                    : 'bg-amber-100/80 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300'
+                                }`}
+                              >
+                                {t.is_reconciled ? 'Pago' : 'Previsto'}
+                              </span>
+                            </span>
+                          </span>
+                          <span
+                            className={`shrink-0 text-[15px] font-semibold tabular-nums money-value ${
+                              t.type === 'income'
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {t.type === 'income' ? '+' : '−'} {brl(Number(t.amount))}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(t)}
+                          aria-label={`Excluir ${t.description}`}
+                          className="shrink-0 w-9 h-9 grid place-items-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
 
       <TransactionModal
