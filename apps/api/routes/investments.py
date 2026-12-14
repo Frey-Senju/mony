@@ -50,6 +50,11 @@ from services.market_data import (
     get_quote,
     normalize_ticker,
 )
+from services.investments_sync import (
+    pluggy_item_ids_for_user,
+    record_sync_state,
+    sync_pluggy_investments_core,
+)
 from services.pluggy_client import fetch_pluggy_investments
 from utils.auth import get_current_user_from_header
 from utils.uuid_utils import parse_uuid
@@ -916,137 +921,35 @@ async def sync_pluggy_investments(
     user_id: str = Depends(get_current_user_from_header),
     db: Session = Depends(get_db),
 ):
-    """Sync B3 / Broker investment positions from connected Pluggy items (deduplicated)."""
+    """Sync B3 / Broker investment positions from connected Pluggy items (deduplicated).
+
+    Thin wrapper over ``services.investments_sync`` — the same core also runs
+    automatically alongside the Open Finance transaction sync.
+    """
     uid = parse_uuid(user_id, "user_id")
     item_ids: list[str] = []
     if payload and payload.item_id:
         item_ids = [payload.item_id]
     else:
-        linked = (
-            db.query(OFLinkedAccount)
-            .filter(
-                OFLinkedAccount.user_id == uid,
-                OFLinkedAccount.provider == "pluggy",
-                OFLinkedAccount.is_active.is_(True),
-            )
-            .all()
-        )
-        item_ids = sorted({a.external_item_id for a in linked if a.external_item_id})
+        item_ids = pluggy_item_ids_for_user(db, uid)
         if not item_ids:
             item_ids = [f"sandbox-b3-{str(uid)[:8]}"]
 
-    synced = 0
-    created = 0
-    for item_id in item_ids:
-        positions = await fetch_pluggy_investments(item_id)
-        for pos in positions:
-            raw_code = pos.get("code") or pos.get("isin") or pos.get("name") or "ATIVO"
-            ticker = normalize_ticker(str(raw_code))
-            if not ticker:
-                continue
-            p_type = str(pos.get("type") or "").upper()
-            p_sub = str(pos.get("subtype") or "").upper()
-            if p_type == "FIXED_INCOME" or p_sub in ("CDB", "LCI", "LCA", "TREASURY"):
-                cls = "fixed_income"
-            elif "REAL_ESTATE" in p_sub or "FII" in p_sub:
-                cls = "fii"
-            elif "ETF" in p_sub:
-                cls = "etf"
-            elif "BDR" in p_sub:
-                cls = "bdr"
-            else:
-                cls = classify_b3_ticker(ticker)
-
-            broker = ((pos.get("institution") or {}).get("name")) or "Pluggy / B3"
-            qty = Decimal(str(pos.get("quantity") or 1))
-            # Pluggy semantics: `value` is the unit price and `balance` is the
-            # position's current total value. Never value a position by unit
-            # price alone, and never drop a position that only has a balance.
-            unit_val = Decimal(str(pos.get("value") or 0))
-            balance = Decimal(str(pos.get("balance") or 0))
-            if balance <= 0 and unit_val > 0 and qty > 0:
-                balance = unit_val * qty
-            if qty <= 0 or balance <= 0:
-                continue
-            unit_price = unit_val if unit_val > 0 else (balance / qty)
-
-            # Match by the Pluggy position id first: several distinct
-            # positions (multiple CDBs, Tesouro titles, funds, or the same
-            # ticker at two brokers) share a normalized ticker, and matching
-            # by ticker alone made each sync overwrite the previous position.
-            ext_id = str(pos.get("id") or "")
-            existing = None
-            if ext_id:
-                existing = (
-                    db.query(InvestmentAsset)
-                    .filter(
-                        InvestmentAsset.user_id == uid,
-                        InvestmentAsset.external_id == ext_id,
-                        InvestmentAsset.deleted_at.is_(None),
-                    )
-                    .first()
-                )
-            if existing is None:
-                existing = (
-                    db.query(InvestmentAsset)
-                    .filter(
-                        InvestmentAsset.user_id == uid,
-                        InvestmentAsset.ticker == ticker,
-                        InvestmentAsset.broker == broker,
-                        InvestmentAsset.deleted_at.is_(None),
-                    )
-                    .first()
-                )
-                if (
-                    existing is not None
-                    and ext_id
-                    and existing.external_id
-                    and existing.external_id != ext_id
-                ):
-                    # The ticker+broker fallback is only safe for legacy
-                    # assets that were never synced (no external_id). Bank
-                    # fixed-income positions (e.g. Sofisa CDBs via Open
-                    # Finance) all share the same name-derived ticker and
-                    # broker, so the fallback hijacked the asset created
-                    # for a sibling position and overwrote it — dozens of
-                    # positions collapsed into a single stored asset.
-                    existing = None
-            if existing is None:
-                existing = InvestmentAsset(
-                    user_id=uid,
-                    ticker=ticker,
-                    name=str(pos.get("name") or ticker)[:200],
-                    asset_class=cls,
-                    broker=broker[:100],
-                    quantity=Decimal("0"),
-                    average_price=Decimal("0"),
-                )
-                db.add(existing)
-                db.flush()
-                created += 1
-
-            existing.quantity = qty
-            if cls == "fixed_income":
-                # The portfolio values fixed income at quantity * average_price
-                # (no live quote), so track the current balance per unit or the
-                # tab permanently shows the stale application cost.
-                existing.average_price = balance / qty
-            elif float(existing.average_price or 0) == 0:
-                existing.average_price = unit_price
-            if ext_id:
-                existing.external_id = ext_id
-            existing.indexer = pos.get("rateType") or existing.indexer
-            if pos.get("rate"):
-                existing.indexer_rate = Decimal(str(pos["rate"]))
-            existing.updated_at = datetime.utcnow()
-            synced += 1
-
+    result = await sync_pluggy_investments_core(
+        db, uid, item_ids, fetch=fetch_pluggy_investments
+    )
+    try:
+        # Bookkeeping only (feeds the auto-sync debounce): isolate it in a
+        # savepoint so a state failure can never fail or undo the sync.
+        with db.begin_nested():
+            record_sync_state(
+                db, uid, status="ok", trigger="manual",
+                positions_synced=result["positions_synced"],
+            )
+    except Exception:  # noqa: BLE001
+        pass
     db.commit()
-    return {
-        "items_synced": len(item_ids),
-        "positions_synced": synced,
-        "positions_created": created,
-    }
+    return result
 
 
 # ============ Investidor10 Pro: Performance vs CDI / IBOV / IPCA ============

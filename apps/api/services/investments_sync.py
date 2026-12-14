@@ -1,0 +1,274 @@
+"""
+Pluggy investments sync service.
+
+Single implementation of the broker/B3 positions sync, shared by:
+
+* the manual ``POST /investments/sync-pluggy`` endpoint ("Sync Corretoras"), and
+* the automatic sync coupled to the Open Finance transaction sync
+  (Pluggy webhook, daily cron, agent ``of-sync`` and item registration),
+  via :func:`auto_sync_investments`.
+
+Positions are matched by the Pluggy position id (``external_id``) with a
+ticker+broker fallback, so re-running a sync updates positions in place and
+never duplicates them (fixed in PR #21 — do not regress).
+
+The automatic path is best-effort by design: it runs inside a SAVEPOINT so a
+failure rolls back only investment rows, never the transaction sync that
+triggered it, and it never raises. A per-user debounce window
+(``INVESTMENTS_AUTO_SYNC_MIN_INTERVAL_MINUTES``, default 15) recorded in
+``investment_sync_states`` keeps webhook bursts from hammering Pluggy.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any, Awaitable, Callable, Optional
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from database.models import InvestmentAsset, InvestmentSyncState, OFLinkedAccount
+from services.market_data import classify_b3_ticker, normalize_ticker
+from services.pluggy_client import fetch_pluggy_investments as _default_fetch
+
+logger = logging.getLogger(__name__)
+
+FetchInvestments = Callable[[str], Awaitable[list[dict[str, Any]]]]
+
+AUTO_SYNC_MIN_INTERVAL = timedelta(
+    minutes=int(os.getenv("INVESTMENTS_AUTO_SYNC_MIN_INTERVAL_MINUTES", "15"))
+)
+
+
+def pluggy_item_ids_for_user(db: Session, uid: UUID) -> list[str]:
+    """Distinct Pluggy item ids from the user's active linked accounts."""
+    linked = (
+        db.query(OFLinkedAccount)
+        .filter(
+            OFLinkedAccount.user_id == uid,
+            OFLinkedAccount.provider == "pluggy",
+            OFLinkedAccount.is_active.is_(True),
+        )
+        .all()
+    )
+    return sorted({a.external_item_id for a in linked if a.external_item_id})
+
+
+async def sync_pluggy_investments_core(
+    db: Session,
+    uid: UUID,
+    item_ids: list[str],
+    fetch: Optional[FetchInvestments] = None,
+) -> dict[str, int]:
+    """Fetch and upsert Pluggy investment positions for the given items.
+
+    Flushes but never commits — the caller owns the transaction boundary.
+    Raises on fetch failure; callers that need isolation (the automatic
+    paths) must wrap this in a savepoint, as :func:`auto_sync_investments`
+    does.
+    """
+    fetch_fn = fetch or _default_fetch
+    synced = 0
+    created = 0
+    for item_id in item_ids:
+        positions = await fetch_fn(item_id)
+        for pos in positions:
+            raw_code = pos.get("code") or pos.get("isin") or pos.get("name") or "ATIVO"
+            ticker = normalize_ticker(str(raw_code))
+            if not ticker:
+                continue
+            p_type = str(pos.get("type") or "").upper()
+            p_sub = str(pos.get("subtype") or "").upper()
+            if p_type == "FIXED_INCOME" or p_sub in ("CDB", "LCI", "LCA", "TREASURY"):
+                cls = "fixed_income"
+            elif "REAL_ESTATE" in p_sub or "FII" in p_sub:
+                cls = "fii"
+            elif "ETF" in p_sub:
+                cls = "etf"
+            elif "BDR" in p_sub:
+                cls = "bdr"
+            else:
+                cls = classify_b3_ticker(ticker)
+
+            broker = ((pos.get("institution") or {}).get("name")) or "Pluggy / B3"
+            qty = Decimal(str(pos.get("quantity") or 1))
+            # Pluggy semantics: `value` is the unit price and `balance` is the
+            # position's current total value. Never value a position by unit
+            # price alone, and never drop a position that only has a balance.
+            unit_val = Decimal(str(pos.get("value") or 0))
+            balance = Decimal(str(pos.get("balance") or 0))
+            if balance <= 0 and unit_val > 0 and qty > 0:
+                balance = unit_val * qty
+            if qty <= 0 or balance <= 0:
+                continue
+            unit_price = unit_val if unit_val > 0 else (balance / qty)
+
+            # Match by the Pluggy position id first: several distinct
+            # positions (multiple CDBs, Tesouro titles, funds, or the same
+            # ticker at two brokers) share a normalized ticker, and matching
+            # by ticker alone made each sync overwrite the previous position.
+            ext_id = str(pos.get("id") or "")
+            existing = None
+            if ext_id:
+                existing = (
+                    db.query(InvestmentAsset)
+                    .filter(
+                        InvestmentAsset.user_id == uid,
+                        InvestmentAsset.external_id == ext_id,
+                        InvestmentAsset.deleted_at.is_(None),
+                    )
+                    .first()
+                )
+            if existing is None:
+                existing = (
+                    db.query(InvestmentAsset)
+                    .filter(
+                        InvestmentAsset.user_id == uid,
+                        InvestmentAsset.ticker == ticker,
+                        InvestmentAsset.broker == broker,
+                        InvestmentAsset.deleted_at.is_(None),
+                    )
+                    .first()
+                )
+                if (
+                    existing is not None
+                    and ext_id
+                    and existing.external_id
+                    and existing.external_id != ext_id
+                ):
+                    # The ticker+broker fallback is only safe for legacy
+                    # assets that were never synced (no external_id). Bank
+                    # fixed-income positions (e.g. Sofisa CDBs via Open
+                    # Finance) all share the same name-derived ticker and
+                    # broker, so the fallback hijacked the asset created
+                    # for a sibling position and overwrote it — dozens of
+                    # positions collapsed into a single stored asset.
+                    # (Guard from PR #24, preserved in the shared core.)
+                    existing = None
+            if existing is None:
+                existing = InvestmentAsset(
+                    user_id=uid,
+                    ticker=ticker,
+                    name=str(pos.get("name") or ticker)[:200],
+                    asset_class=cls,
+                    broker=broker[:100],
+                    quantity=Decimal("0"),
+                    average_price=Decimal("0"),
+                )
+                db.add(existing)
+                db.flush()
+                created += 1
+
+            existing.quantity = qty
+            if cls == "fixed_income":
+                # The portfolio values fixed income at quantity * average_price
+                # (no live quote), so track the current balance per unit or the
+                # tab permanently shows the stale application cost.
+                existing.average_price = balance / qty
+            elif float(existing.average_price or 0) == 0:
+                existing.average_price = unit_price
+            if ext_id:
+                existing.external_id = ext_id
+            existing.indexer = pos.get("rateType") or existing.indexer
+            if pos.get("rate"):
+                existing.indexer_rate = Decimal(str(pos["rate"]))
+            existing.updated_at = datetime.utcnow()
+            synced += 1
+
+    db.flush()
+    return {
+        "items_synced": len(item_ids),
+        "positions_synced": synced,
+        "positions_created": created,
+    }
+
+
+def _get_or_create_state(db: Session, uid: UUID) -> InvestmentSyncState:
+    state = (
+        db.query(InvestmentSyncState)
+        .filter(InvestmentSyncState.user_id == uid)
+        .first()
+    )
+    if state is None:
+        state = InvestmentSyncState(user_id=uid)
+        db.add(state)
+        db.flush()
+    return state
+
+
+def record_sync_state(
+    db: Session,
+    uid: UUID,
+    *,
+    status: str,
+    trigger: str,
+    positions_synced: int = 0,
+    error: Optional[str] = None,
+) -> None:
+    """Persist the latest sync outcome for a user (flush only, no commit)."""
+    state = _get_or_create_state(db, uid)
+    state.last_status = status
+    state.last_trigger = trigger
+    state.last_error = error[:500] if error else None
+    if status == "ok":
+        state.last_synced_at = datetime.utcnow()
+        state.positions_synced = positions_synced
+    state.updated_at = datetime.utcnow()
+    db.flush()
+
+
+async def auto_sync_investments(
+    db: Session,
+    uid: UUID,
+    *,
+    trigger: str,
+    force: bool = False,
+    fetch: Optional[FetchInvestments] = None,
+) -> dict[str, Any]:
+    """Best-effort automatic investments sync coupled to a transaction sync.
+
+    Never raises and never touches the caller's transaction-sync changes:
+    the position upserts run inside a SAVEPOINT, so an investments failure
+    rolls back only investment rows. Returns a small report dict with
+    ``status`` in {ok, debounced, no_items, error}.
+    """
+    try:
+        state = _get_or_create_state(db, uid)
+        if (
+            not force
+            and state.last_synced_at is not None
+            and datetime.utcnow() - state.last_synced_at < AUTO_SYNC_MIN_INTERVAL
+        ):
+            return {"status": "debounced", "positions_synced": 0, "positions_created": 0}
+
+        item_ids = pluggy_item_ids_for_user(db, uid)
+        if not item_ids:
+            record_sync_state(db, uid, status="no_items", trigger=trigger)
+            return {"status": "no_items", "positions_synced": 0, "positions_created": 0}
+
+        try:
+            with db.begin_nested():
+                result = await sync_pluggy_investments_core(db, uid, item_ids, fetch=fetch)
+        except Exception as exc:  # noqa: BLE001 — isolation: never break tx sync
+            logger.exception("Auto investments sync failed for user %s (trigger=%s)", uid, trigger)
+            try:
+                record_sync_state(
+                    db, uid, status="error", trigger=trigger,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            except Exception:  # noqa: BLE001 — state bookkeeping must not raise either
+                logger.exception("Failed to record investments sync error state for user %s", uid)
+            return {"status": "error", "positions_synced": 0, "positions_created": 0}
+
+        record_sync_state(
+            db, uid, status="ok", trigger=trigger,
+            positions_synced=result["positions_synced"],
+        )
+        return {"status": "ok", **result}
+    except Exception as exc:  # noqa: BLE001 — last-resort guard for callers
+        logger.exception("Auto investments sync aborted for user %s (trigger=%s)", uid, trigger)
+        return {"status": "error", "error": f"{type(exc).__name__}: {exc}",
+                "positions_synced": 0, "positions_created": 0}
