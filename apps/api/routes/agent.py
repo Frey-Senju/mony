@@ -2572,6 +2572,17 @@ async def agent_open_finance_sync(
         except Exception as exc:  # noqa: BLE001
             _record_sync_error(db, linked.id, exc)
             report["errors"].append(f"linked:{linked.id}:{type(exc).__name__}: {str(exc)[:300]}")
+    # Investments ride along with the transaction sync (same contract as
+    # the webhook/cron paths): best-effort and savepoint-isolated inside
+    # auto_sync_investments, so it can never fail this sync. This is also
+    # what populates fixed-income principal (proventos) for the user.
+    from services.investments_sync import auto_sync_investments
+
+    inv_result = await auto_sync_investments(db, uid, trigger="agent")
+    report["investments_status"] = inv_result.get("status")
+    report["investments_positions_synced"] = inv_result.get("positions_synced", 0)
+    report["investments_positions_created"] = inv_result.get("positions_created", 0)
+
     job = OFSyncJob(
         user_id=uid, status="completed" if not report["errors"] else "failed",
         trigger="agent", accounts_queued=len(linked_rows),
