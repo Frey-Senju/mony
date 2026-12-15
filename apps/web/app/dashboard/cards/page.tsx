@@ -59,6 +59,11 @@ interface CardItem {
   color: string
   open_invoice_month: string
   open_invoice_total: number
+  due_invoice_month?: string
+  due_invoice_total?: number
+  due_invoice_closing_date?: string
+  due_invoice_due_date?: string
+  due_invoice_items?: InvoiceItem[]
   future_installments_total: number
   total_committed: number
   available_limit: number
@@ -300,7 +305,10 @@ function CardsContent() {
         body: JSON.stringify({
           source_account_id: payForm.source_account_id,
           amount: Number(payForm.amount),
-          statement_month: payCard.open_invoice_month,
+          statement_month:
+            payCard.due_invoice_month && payCard.due_invoice_month !== payCard.open_invoice_month
+              ? payCard.due_invoice_month
+              : payCard.open_invoice_month,
         }),
       })
       if (!res.ok) {
@@ -505,6 +513,9 @@ function CardsContent() {
         <div className="space-y-5">
           {data.cards.map((card) => {
             const expanded = expandedId === card.id
+            const hasDueInvoice =
+              !!card.due_invoice_month && card.due_invoice_month !== card.open_invoice_month
+            const dueItems = card.due_invoice_items || []
             const barColor =
               card.usage_pct >= 85
                 ? 'bg-rose-500'
@@ -549,13 +560,21 @@ function CardsContent() {
                     </p>
                     <div className="relative mt-5 flex items-end justify-between text-xs gap-2">
                       <div>
-                        <span className="opacity-75 block text-[10px]">Fatura Aberta ({card.open_invoice_month})</span>
+                        <span className="opacity-75 block text-[10px]">
+                          {hasDueInvoice
+                            ? `Fatura a Vencer (${card.due_invoice_month})`
+                            : `Fatura Aberta (${card.open_invoice_month})`}
+                        </span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-lg font-extrabold tabular-nums money-value">{brl(card.open_invoice_total)}</span>
+                          <span className="text-lg font-extrabold tabular-nums money-value">
+                            {brl(hasDueInvoice ? card.due_invoice_total || 0 : card.open_invoice_total)}
+                          </span>
                           <button
                             type="button"
                             onClick={() => {
-                              const formatted = brl(card.open_invoice_total)
+                              const formatted = brl(
+                                hasDueInvoice ? card.due_invoice_total || 0 : card.open_invoice_total,
+                              )
                               navigator.clipboard?.writeText(formatted).then(() => {
                                 dispatchToast(`Fatura ${card.name} copiada: ${formatted}`, 'info', { durationMs: 2500 })
                               }).catch(() => undefined)
@@ -567,6 +586,11 @@ function CardsContent() {
                             <Copy className="w-3 h-3" aria-hidden="true" />
                           </button>
                         </div>
+                        {hasDueInvoice && (
+                          <span className="opacity-75 block text-[10px] mt-1">
+                            Fatura aberta ({card.open_invoice_month}): {brl(card.open_invoice_total)}
+                          </span>
+                        )}
                       </div>
                       <div className="text-right">
                         <span className="opacity-75 block text-[10px]">Melhor dia</span>
@@ -606,7 +630,9 @@ function CardsContent() {
                             setPayCard(card)
                             setPayForm({
                               source_account_id: checkingAccounts[0]?.id || '',
-                              amount: String(card.open_invoice_total || ''),
+                              amount: String(
+                                hasDueInvoice ? card.due_invoice_total || '' : card.open_invoice_total || '',
+                              ),
                             })
                           }}
                           className="liquid-btn liquid-btn-primary px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
@@ -661,11 +687,11 @@ function CardsContent() {
                     >
                       {expanded ? (
                         <>
-                          <ChevronUp className="w-3.5 h-3.5" /> Ocultar fatura aberta e projeção 6 meses
+                          <ChevronUp className="w-3.5 h-3.5" /> Ocultar faturas e projeção 6 meses
                         </>
                       ) : (
                         <>
-                          <ChevronDown className="w-3.5 h-3.5" /> Ver fatura aberta ({card.open_invoice_items.length} itens) e projeção 6 meses
+                          <ChevronDown className="w-3.5 h-3.5" /> Ver faturas ({dueItems.length + card.open_invoice_items.length} itens) e projeção 6 meses
                         </>
                       )}
                     </button>
@@ -675,6 +701,49 @@ function CardsContent() {
                 {/* Expanded: 6-Month Forecast + Open Invoice Items */}
                 {expanded && (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-4 border-t border-white/30 dark:border-white/10">
+                    {hasDueInvoice && (
+                      <div className="lg:col-span-12 glass-card p-4">
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-white mb-3">
+                          Lançamentos da Fatura a Vencer ({card.due_invoice_month})
+                          {card.due_invoice_due_date
+                            ? ` · Vence ${fmtDate(card.due_invoice_due_date)}`
+                            : ''}
+                          {' — '}
+                          {brl(card.due_invoice_total || 0)}
+                        </h3>
+                        {dueItems.length === 0 ? (
+                          <p className="text-xs text-slate-500 py-4 text-center">
+                            Nenhum lançamento nesta fatura.
+                          </p>
+                        ) : (
+                          <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                            {dueItems.map((item) => (
+                              <div
+                                key={item.id}
+                                className="flex items-center justify-between text-xs py-1.5 border-b border-white/20 dark:border-white/5 last:border-0"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                    {item.description}
+                                  </p>
+                                  <p className="text-[10px] text-slate-500">
+                                    {fmtDate(item.transaction_date)}
+                                    {item.installment ? ` · Parcela ${item.installment}` : ''}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`font-bold tabular-nums shrink-0 ${
+                                    item.amount < 0 ? 'text-emerald-600' : 'text-slate-900 dark:text-white'
+                                  }`}
+                                >
+                                  {brl(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="lg:col-span-6 glass-card p-4">
                       <h3 className="text-xs font-bold text-slate-900 dark:text-white mb-3">
                         Projeção das Próximas 6 Faturas

@@ -1962,10 +1962,19 @@ def _resolve_account(db: Session, uid: UUID, name: Optional[str]) -> Account:
         for acct in accounts:
             if _normalize_text(acct.name) == target:
                 return acct
-        for acct in accounts:
-            normalized = _normalize_text(acct.name)
-            if target and (target in normalized or normalized in target):
-                return acct
+        # Substring fallback must respect the kind of account the sheet row
+        # names: a bare bank name ("Bradesco") must resolve to the checking
+        # account, never to the credit card of the same bank (that collision
+        # posted Pix/boleto rows onto the card account in Dec/2026).
+        target_is_card = "cartao" in target or "credito" in target
+        for want_card in (target_is_card, not target_is_card):
+            for acct in accounts:
+                normalized = _normalize_text(acct.name)
+                acct_is_card = acct.type == AccountType.CREDIT_CARD
+                if acct_is_card != want_card:
+                    continue
+                if target and (target in normalized or normalized in target):
+                    return acct
         acct_type = AccountType.CREDIT_CARD if "cartao" in target else AccountType.CHECKING
         acct = Account(
             user_id=uid, name=name[:100], type=acct_type, balance=Decimal("0"),
