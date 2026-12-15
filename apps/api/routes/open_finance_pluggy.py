@@ -805,9 +805,12 @@ async def register_pluggy_item(
             else:
                 existing_card.external_account_id = p_acct_id
                 existing_card.pluggy_balance = balance_raw
+                # The credit limit is bank-reported data, not a user
+                # preference: always follow Pluggy, even when the user has
+                # edited the profile (name/days/color stay protected below).
+                if credit_data.get("creditLimit"):
+                    existing_card.credit_limit = limit_dec
                 if not getattr(existing_card, "user_edited", False):
-                    if credit_data.get("creditLimit"):
-                        existing_card.credit_limit = limit_dec
                     if credit_data.get("balanceCloseDate"):
                         existing_card.closing_day = close_day
                     if credit_data.get("balanceDueDate"):
