@@ -140,8 +140,44 @@ def _build_card_payload(db: Session, uid: UUID, card: CreditCard, today: date) -
             .all()
         )
 
+    # Only real card charges belong to an invoice. Pix, boleto, debit or
+    # transfer rows that were posted to the card account (e.g. by a sheet
+    # mirror that resolved the bank name to the card account) must never
+    # inflate the invoice, the forecast or the committed limit. Legacy rows
+    # without an explicit payment method are treated as card charges.
+    txs = [tx for tx in txs if (tx.payment_method or "credit_card") == "credit_card"]
+
+    # The invoice that is due next is not always the accumulating one: on or
+    # after closing day the accumulating invoice is next month's, while the
+    # statement that just closed is the one awaiting payment. Keep it visible.
+    if today.day >= card.closing_day:
+        due_y, due_m = _add_months(y0, m0, -1)
+    else:
+        due_y, due_m = y0, m0
+    due_ym = f"{due_y:04d}-{due_m:02d}"
+    due_closing_date = _clamp_date(due_y, due_m, card.closing_day)
+    if card.due_day <= card.closing_day:
+        dd_y, dd_m = _add_months(due_y, due_m, 1)
+    else:
+        dd_y, dd_m = due_y, due_m
+    due_date_val = _clamp_date(dd_y, dd_m, card.due_day)
+
+    def _item(tx: Transaction, signed: float) -> dict[str, Any]:
+        return {
+            "id": str(tx.id),
+            "description": tx.description,
+            "merchant_name": tx.merchant_name,
+            "amount": round(signed, 2),
+            "transaction_date": tx.transaction_date.isoformat(),
+            "installment": f"{tx.installment_number}/{tx.installment_total}"
+            if tx.installment_number and tx.installment_total
+            else None,
+        }
+
     by_ym: dict[str, float] = {ym: 0.0 for ym, _ in upcoming_yms}
     open_items = []
+    due_items = []
+    due_total_raw = 0.0
     future_installments_total = 0.0
 
     for tx in txs:
@@ -150,30 +186,26 @@ def _build_card_payload(db: Session, uid: UUID, card: CreditCard, today: date) -
         if ym in ym_set:
             by_ym[ym] = round(by_ym[ym] + signed, 2)
         if ym == open_ym:
-            open_items.append({
-                "id": str(tx.id),
-                "description": tx.description,
-                "merchant_name": tx.merchant_name,
-                "amount": round(signed, 2),
-                "transaction_date": tx.transaction_date.isoformat(),
-                "installment": f"{tx.installment_number}/{tx.installment_total}"
-                if tx.installment_number and tx.installment_total
-                else None,
-            })
+            open_items.append(_item(tx, signed))
+        if ym == due_ym:
+            due_items.append(_item(tx, signed))
+            due_total_raw += signed
         elif ym > open_ym:
             future_installments_total += max(0.0, signed)
 
-        # Also project remaining installments from open_ym when only current installment is stored
+        # Also project remaining installments from the open/due invoice when
+        # only the current installment is stored
         if (
-            ym == open_ym
+            ym in (open_ym, due_ym)
             and tx.installment_number
             and tx.installment_total
             and tx.installment_number < tx.installment_total
             and signed > 0
         ):
+            base_y, base_m = int(ym[:4]), int(ym[5:7])
             remaining = tx.installment_total - tx.installment_number
             for step in range(1, min(remaining + 1, 6)):
-                ys, ms = _add_months(y0, m0, step)
+                ys, ms = _add_months(base_y, base_m, step)
                 f_ym = f"{ys:04d}-{ms:02d}"
                 # Avoid double counting if user already imported that future installment
                 already_booked = any(
@@ -184,11 +216,16 @@ def _build_card_payload(db: Session, uid: UUID, card: CreditCard, today: date) -
                 )
                 if not already_booked and f_ym in by_ym:
                     by_ym[f_ym] = round(by_ym[f_ym] + signed, 2)
-                    future_installments_total += signed
+                    if f_ym > open_ym:
+                        future_installments_total += signed
 
     open_total = max(0.0, round(by_ym.get(open_ym, 0.0), 2))
+    due_total = max(0.0, round(due_total_raw, 2))
     limit_val = float(card.credit_limit or 0)
     committed = round(open_total + future_installments_total, 2)
+    if due_ym != open_ym:
+        # The statement awaiting payment also commits the limit until paid.
+        committed = round(committed + due_total, 2)
     available = round(max(0.0, limit_val - committed), 2)
     usage_pct = round((committed / limit_val) * 100.0, 1) if limit_val > 0 else 0.0
 
@@ -212,6 +249,11 @@ def _build_card_payload(db: Session, uid: UUID, card: CreditCard, today: date) -
         else None,
         "open_invoice_month": open_ym,
         "open_invoice_total": open_total,
+        "due_invoice_month": due_ym,
+        "due_invoice_total": due_total,
+        "due_invoice_closing_date": due_closing_date.isoformat(),
+        "due_invoice_due_date": due_date_val.isoformat(),
+        "due_invoice_items": due_items[:20],
         "future_installments_total": round(future_installments_total, 2),
         "total_committed": committed,
         "available_limit": available,
@@ -266,7 +308,9 @@ async def list_credit_cards(
     ]
 
     total_limit = round(sum(c["credit_limit"] for c in enriched), 2)
-    total_open = round(sum(c["open_invoice_total"] for c in enriched), 2)
+    # "Open invoices" total = what is due next per card (the statement that
+    # just closed when the accumulating invoice is already next month's).
+    total_open = round(sum(c["due_invoice_total"] for c in enriched), 2)
     total_committed = round(sum(c["total_committed"] for c in enriched), 2)
     total_available = round(sum(c["available_limit"] for c in enriched), 2)
 
