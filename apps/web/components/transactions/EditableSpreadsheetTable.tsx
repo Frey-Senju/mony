@@ -1021,7 +1021,7 @@ export function EditableSpreadsheetTable({
                       key={tx.id}
                       className={`hover:bg-white/45 dark:hover:bg-white/5 transition-colors ${
                         isBusy ? 'opacity-65' : ''
-                      } ${showSaved ? 'bg-emerald-500/8' : ''}`}
+                      } ${showSaved ? 'mony-row-saved' : ''}`}
                     >
                       {selectedIds && onSelectionChange && (
                         <td className="px-2.5 py-2 no-print">

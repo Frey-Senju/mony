@@ -785,11 +785,147 @@ body {
   animation: monyFadeInUp 200ms var(--ease-spring) both;
 }
 
+/* ─── EPIC-018 Wave 1: 60 FPS GPU-Only Micro-Interactions & Motion Physics ─── */
+@keyframes monyModalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes monyBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes monyToastIn {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes monyToastProgress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes monyRowSaved {
+  0% { background-color: rgba(16, 185, 129, 0.24); }
+  65% { background-color: rgba(16, 185, 129, 0.10); }
+  100% { background-color: transparent; }
+}
+
+@keyframes monyLivePing {
+  0% { transform: scale(1); opacity: 0.75; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes monyShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.mony-modal-in {
+  animation: monyModalIn 220ms var(--ease-spring) both;
+  will-change: transform, opacity;
+}
+
+.mony-backdrop-in {
+  animation: monyBackdropIn 160ms ease-out both;
+}
+
+.mony-toast-in {
+  animation: monyToastIn 260ms var(--ease-spring) both;
+  will-change: transform, opacity;
+}
+
+.mony-toast-progress {
+  transform-origin: left center;
+  animation: monyToastProgress var(--toast-duration, 4500ms) linear forwards;
+}
+
+.group:hover .mony-toast-progress {
+  animation-play-state: paused;
+}
+
+.mony-row-saved {
+  animation: monyRowSaved 850ms ease-out both;
+}
+
+.mony-live-ping {
+  animation: monyLivePing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.mony-shimmer {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.14) 25%, rgba(255, 255, 255, 0.42) 50%, rgba(148, 163, 184, 0.14) 75%);
+  background-size: 200% 100%;
+  animation: monyShimmer 1.4s ease-in-out infinite;
+}
+
+.mony-hover-float {
+  transition: transform 280ms var(--ease-spring);
+}
+.group:hover .mony-hover-float,
+.mony-hover-float:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+/* Tactile button press feedback */
+.liquid-btn {
+  transition: transform 110ms var(--ease-spring), background-color 180ms ease, box-shadow 180ms ease, opacity 150ms ease;
+}
+.liquid-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Smooth privacy blur transition */
+.money-value,
+[data-money="true"] {
+  transition: filter 180ms ease;
+}
+
+/* Respect reduced motion & user "off" motion setting */
 :root[data-motion="off"] main > *,
 :root[data-motion="off"] .mony-check-pop,
 :root[data-motion="off"] .mony-saved-flash,
-:root[data-motion="off"] .mony-month-fade {
+:root[data-motion="off"] .mony-month-fade,
+:root[data-motion="off"] .mony-modal-in,
+:root[data-motion="off"] .mony-backdrop-in,
+:root[data-motion="off"] .mony-toast-in,
+:root[data-motion="off"] .mony-toast-progress,
+:root[data-motion="off"] .mony-row-saved,
+:root[data-motion="off"] .mony-live-ping,
+:root[data-motion="off"] .mony-shimmer {
   animation: none !important;
+}
+:root[data-motion="off"] .liquid-btn:active:not(:disabled),
+:root[data-motion="off"] .group:hover .mony-hover-float,
+:root[data-motion="off"] .mony-hover-float:hover {
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mony-modal-in,
+  .mony-backdrop-in,
+  .mony-toast-in,
+  .mony-row-saved,
+  .mony-live-ping,
+  .mony-shimmer {
+    animation: none !important;
+  }
+  .liquid-btn:active:not(:disabled),
+  .group:hover .mony-hover-float,
+  .mony-hover-float:hover {
+    transform: none !important;
+  }
 }
 
 @media print {

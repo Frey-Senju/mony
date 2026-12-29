@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Next7DaysWidget } from '@/components/dashboard/Next7DaysWidget'
 import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
+import { AnimatedNumber } from '@/components/ui/VisualPrimitives'
 import type { Budget } from '@/hooks/useBudgets'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -157,8 +158,11 @@ export function MobileHome({
               Saldo total nos bancos
             </p>
             {openFinanceCount > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                  <span className="mony-live-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                </span>
                 Open Finance
               </span>
             )}
@@ -183,8 +187,8 @@ export function MobileHome({
             </Link>
           </div>
         </div>
-        <p className="text-3xl font-extrabold text-slate-900 dark:text-white money-value">
-          {brl(effectiveBankBalance)}
+        <p className="text-3xl font-extrabold text-slate-900 dark:text-white money-value tabular-nums">
+          <AnimatedNumber value={effectiveBankBalance} formatter={brl} />
         </p>
         {committedTotal !== undefined && (
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs">
@@ -192,7 +196,7 @@ export function MobileHome({
               Comprometido no mês
             </span>
             <span className="font-bold tabular-nums text-rose-700 dark:text-rose-300 money-value">
-              {brl(committedTotal)}
+              <AnimatedNumber value={committedTotal} formatter={brl} />
             </span>
           </div>
         )}

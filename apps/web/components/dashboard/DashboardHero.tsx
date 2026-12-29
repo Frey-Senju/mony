@@ -18,6 +18,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { AnimatedNumber } from '@/components/ui/VisualPrimitives'
 import {
   BankVaultIllustration,
   CommitmentShieldIllustration,
@@ -68,6 +69,7 @@ export function DashboardHero({
   onOpenInstallments,
 }: DashboardHeroProps) {
   const [showAllBanks, setShowAllBanks] = useState(false)
+  const [hoveredBankId, setHoveredBankId] = useState<string | null>(null)
 
   if (loading) {
     return (
@@ -110,9 +112,9 @@ export function DashboardHero({
       className="grid grid-cols-1 lg:grid-cols-2 gap-6"
     >
       {/* ─── CARD 1: DINHEIRO NO BANCO (OPEN FINANCE UNIFICADO) ─── */}
-      <div className="glass-panel relative overflow-hidden flex flex-col justify-between gap-5 p-6">
+      <div className="group glass-panel relative overflow-hidden flex flex-col justify-between gap-5 p-6">
         {/* Decorative Illustration */}
-        <div className="pointer-events-none hidden sm:block absolute -top-1 -right-1 opacity-90">
+        <div className="pointer-events-none hidden sm:block absolute -top-1 -right-1 opacity-90 mony-hover-float">
           <BankVaultIllustration className="w-28 h-24" />
         </div>
 
@@ -132,7 +134,10 @@ export function DashboardHero({
               <div className="flex items-center gap-2 flex-wrap">
                 {bankSummary.openFinanceCount > 0 ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <span className="relative flex h-2 w-2" aria-hidden="true">
+                      <span className="mony-live-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                    </span>
                     Open Finance · {bankSummary.openFinanceCount}{' '}
                     {bankSummary.openFinanceCount === 1 ? 'banco' : 'bancos'}
                     {lastSyncLabel ? ` · ${lastSyncLabel}` : ''}
@@ -177,7 +182,7 @@ export function DashboardHero({
                   : 'text-rose-600 dark:text-rose-400'
               }`}
             >
-              {formatBRL(bankSummary.totalBankCash)}
+              <AnimatedNumber value={bankSummary.totalBankCash} formatter={formatBRL} />
             </p>
             <button
               type="button"
@@ -202,7 +207,11 @@ export function DashboardHero({
                   <div
                     key={bank.id}
                     title={`${bank.name}: ${formatBRL(bank.balance)} (${bank.sharePct.toFixed(1)}%)`}
-                    className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500"
+                    onMouseEnter={() => setHoveredBankId(bank.id)}
+                    onMouseLeave={() => setHoveredBankId(null)}
+                    className={`h-full first:rounded-l-full last:rounded-r-full transition-all duration-300 cursor-pointer ${
+                      hoveredBankId && hoveredBankId !== bank.id ? 'opacity-45' : 'opacity-100'
+                    }`}
                     style={{
                       width: `${Math.max(3, bank.sharePct)}%`,
                       backgroundColor: bank.color,
@@ -210,6 +219,18 @@ export function DashboardHero({
                   />
                 ))}
               </div>
+              {hoveredBankId && (() => {
+                const hb = positiveBanks.find((b) => b.id === hoveredBankId)
+                if (!hb) return null
+                return (
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: hb.color }} />
+                    <span>{hb.name}:</span>
+                    <strong className="money-value">{formatBRL(hb.balance)}</strong>
+                    <span className="text-slate-400">({hb.sharePct.toFixed(1)}%)</span>
+                  </p>
+                )
+              })()}
             </div>
           )}
 
@@ -322,9 +343,9 @@ export function DashboardHero({
       </div>
 
       {/* ─── CARD 2: COMPROMETIDO (FATURAS, CONTAS FIXAS & PARCELAS) ─── */}
-      <div className="glass-panel relative overflow-hidden flex flex-col justify-between gap-5 p-6">
+      <div className="group glass-panel relative overflow-hidden flex flex-col justify-between gap-5 p-6">
         {/* Decorative Illustration */}
-        <div className="pointer-events-none hidden sm:block absolute -top-1 -right-1 opacity-90">
+        <div className="pointer-events-none hidden sm:block absolute -top-1 -right-1 opacity-90 mony-hover-float">
           <CommitmentShieldIllustration className="w-28 h-24" />
         </div>
 
@@ -371,7 +392,7 @@ export function DashboardHero({
               data-testid="hero-committed-total"
               className="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white money-value"
             >
-              {formatBRL(committedSummary.totalCommitted)}
+              <AnimatedNumber value={committedSummary.totalCommitted} formatter={formatBRL} />
             </p>
             <button
               type="button"

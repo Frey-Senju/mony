@@ -20,6 +20,7 @@ export interface ToastItem {
   message: string
   variant: ToastVariant
   action?: ToastAction
+  durationMs: number
 }
 
 interface ToastContextValue {
@@ -54,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (message: string, variant: ToastVariant = 'info', options?: ToastOptions) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
       const duration = options?.durationMs ?? (options?.action ? 6500 : 4500)
-      setToasts((prev) => [...prev.slice(-3), { id, message, variant, action: options?.action }])
+      setToasts((prev) => [...prev.slice(-3), { id, message, variant, action: options?.action, durationMs: duration }])
       setTimeout(() => dismiss(id), duration)
     },
     [dismiss]
@@ -93,7 +94,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role={t.variant === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto glass-modal px-4 py-3 flex items-center gap-2.5 text-sm shadow-xl border ${
+            className={`group relative overflow-hidden pointer-events-auto glass-modal mony-toast-in px-4 py-3 flex items-center gap-2.5 text-sm shadow-xl border ${
               t.variant === 'success'
                 ? 'border-emerald-400/50 text-emerald-900 dark:text-emerald-100'
                 : t.variant === 'error'
@@ -131,6 +132,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
+            {/* EPIC-018 Wave 1: Thin regressive timer bar */}
+            <span
+              aria-hidden="true"
+              className={`mony-toast-progress absolute bottom-0 left-0 right-0 h-[2.5px] ${
+                t.variant === 'success'
+                  ? 'bg-emerald-500/75'
+                  : t.variant === 'error'
+                  ? 'bg-rose-500/75'
+                  : 'bg-blue-500/70'
+              }`}
+              style={{ ['--toast-duration' as string]: `${t.durationMs}ms` }}
+            />
           </div>
         ))}
       </div>

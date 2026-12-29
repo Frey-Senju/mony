@@ -1,6 +1,69 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+
+export interface AnimatedNumberProps {
+  value: number
+  formatter: (v: number) => string
+  durationMs?: number
+  className?: string
+}
+
+/**
+ * 60 FPS GPU-friendly numeric interpolator (EPIC-018 Wave 1).
+ * Renders the exact initial value immediately (SSR & test safe) and smoothly
+ * eases on subsequent updates unless motion is disabled.
+ */
+export function AnimatedNumber({
+  value,
+  formatter,
+  durationMs = 320,
+  className,
+}: AnimatedNumberProps) {
+  const [display, setDisplay] = useState(value)
+  const prevRef = useRef(value)
+  const rafRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    const from = prevRef.current
+    const to = Number.isFinite(value) ? value : 0
+    if (from === to) return
+
+    const motionOff =
+      typeof document !== 'undefined' &&
+      (document.documentElement.getAttribute('data-motion') === 'off' ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+
+    if (motionOff || typeof requestAnimationFrame === 'undefined' || durationMs <= 0) {
+      prevRef.current = to
+      setDisplay(to)
+      return
+    }
+
+    const start = performance.now()
+    const step = (now: number) => {
+      const elapsed = now - start
+      const t = Math.min(1, elapsed / durationMs)
+      // easeOutCubic
+      const eased = 1 - Math.pow(1 - t, 3)
+      const current = from + (to - from) * eased
+      setDisplay(t < 1 ? current : to)
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(step)
+      } else {
+        prevRef.current = to
+      }
+    }
+
+    rafRef.current = requestAnimationFrame(step)
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      prevRef.current = to
+    }
+  }, [value, durationMs])
+
+  return <span className={className}>{formatter(display)}</span>
+}
 
 export interface CircularProgressRingProps {
   percentage: number
