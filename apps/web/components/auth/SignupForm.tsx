@@ -102,7 +102,10 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             id="fullName"
             autoComplete="name"
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            onChange={(e) => {
+              setFullName(e.target.value)
+              if (validationErrors.fullName) setValidationErrors((prev) => ({ ...prev, fullName: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.fullName ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
@@ -127,7 +130,10 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             id="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (validationErrors.email) setValidationErrors((prev) => ({ ...prev, email: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.email ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
@@ -152,9 +158,12 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             id="password"
             autoComplete="new-password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              if (validationErrors.password) setValidationErrors((prev) => ({ ...prev, password: '' }))
+            }}
             disabled={loading}
-            className={`liquid-input w-full pl-10 pr-10 py-2.5 text-sm disabled:opacity-60 ${
+            className={`liquid-input w-full pl-10 pr-12 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.password ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
             }`}
             placeholder="••••••••"
@@ -164,7 +173,7 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             tabIndex={-1}
             onClick={() => setShowPassword((v) => !v)}
             aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
@@ -209,7 +218,10 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             id="confirmPassword"
             autoComplete="new-password"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value)
+              if (validationErrors.confirmPassword) setValidationErrors((prev) => ({ ...prev, confirmPassword: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.confirmPassword ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
@@ -224,16 +236,19 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
 
       {/* Terms checkbox */}
       <div>
-        <div className="flex items-start">
+        <div className="flex items-start py-1">
           <input
             type="checkbox"
             id="terms"
             checked={agreedToTerms}
-            onChange={(e) => setAgreedToTerms(e.target.checked)}
+            onChange={(e) => {
+              setAgreedToTerms(e.target.checked)
+              if (validationErrors.terms) setValidationErrors((prev) => ({ ...prev, terms: '' }))
+            }}
             disabled={loading}
-            className="mt-1 h-4 w-4 rounded border-slate-300 dark:border-white/20 text-blue-600"
+            className="mt-0.5 h-5 w-5 rounded border-slate-300 dark:border-white/20 text-blue-600 cursor-pointer shrink-0"
           />
-          <label htmlFor="terms" className="ml-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          <label htmlFor="terms" className="ml-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed cursor-pointer">
             Concordo com os{' '}
             <Link href="/terms" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
               Termos de Uso

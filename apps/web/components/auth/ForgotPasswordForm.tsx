@@ -85,7 +85,10 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
             id="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (validationErrors.email) setValidationErrors((prev) => ({ ...prev, email: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.email ? '!border-rose-500 ring-1 ring-rose-500/40' : ''

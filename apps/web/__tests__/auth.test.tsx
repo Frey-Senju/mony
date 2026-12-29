@@ -373,9 +373,9 @@ describe('TwoFASetup', () => {
   it('renders initial setup screen', async () => {
     render(<TwoFASetup />)
 
-    expect(screen.getByText(/enable two-factor authentication/i)).toBeInTheDocument()
+    expect(screen.getByText(/ativar autenticação em dois fatores/i)).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /começar/i })).toBeInTheDocument()
     })
   })
 
@@ -392,13 +392,13 @@ describe('TwoFASetup', () => {
 
     render(<TwoFASetup />)
     const getStartedButton = await waitFor(() =>
-      screen.getByRole('button', { name: /get started/i })
+      screen.getByRole('button', { name: /começar/i })
     )
 
     fireEvent.click(getStartedButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/scan qr code/i)).toBeInTheDocument()
+      expect(screen.getByText(/escanear qr code/i)).toBeInTheDocument()
     })
   })
 
@@ -415,7 +415,7 @@ describe('TwoFASetup', () => {
 
     render(<TwoFASetup />)
     const getStartedButton = await waitFor(() =>
-      screen.getByRole('button', { name: /get started/i })
+      screen.getByRole('button', { name: /começar/i })
     )
 
     fireEvent.click(getStartedButton)
@@ -438,7 +438,7 @@ describe('TwoFASetup', () => {
 
     render(<TwoFASetup />)
     const getStartedButton = await waitFor(() =>
-      screen.getByRole('button', { name: /get started/i })
+      screen.getByRole('button', { name: /começar/i })
     )
 
     fireEvent.click(getStartedButton)
@@ -447,15 +447,15 @@ describe('TwoFASetup', () => {
     expect(totpInput).toBeInTheDocument()
 
     // Button disabled with empty input
-    expect(screen.getByRole('button', { name: /enable 2fa/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /ativar 2fa/i })).toBeDisabled()
 
     // Button disabled with partial input (3 digits)
     fireEvent.change(totpInput, { target: { value: '123' } })
-    expect(screen.getByRole('button', { name: /enable 2fa/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /ativar 2fa/i })).toBeDisabled()
 
     // Button enabled with valid 6-digit input
     fireEvent.change(totpInput, { target: { value: '123456' } })
-    expect(screen.getByRole('button', { name: /enable 2fa/i })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /ativar 2fa/i })).not.toBeDisabled()
   })
 
   it('shows backup codes', async () => {
@@ -472,7 +472,7 @@ describe('TwoFASetup', () => {
 
     render(<TwoFASetup />)
     const getStartedButton = await waitFor(() =>
-      screen.getByRole('button', { name: /get started/i })
+      screen.getByRole('button', { name: /começar/i })
     )
 
     fireEvent.click(getStartedButton)

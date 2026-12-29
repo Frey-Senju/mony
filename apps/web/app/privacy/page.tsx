@@ -3,7 +3,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { MonyLogo } from '@/components/brand/MonyLogo'
 
 export const metadata = {
-  title: 'Política de Privacidade · Mony',
+  title: 'Política de Privacidade',
   description: 'Como o Mony protege seus dados financeiros em conformidade com a LGPD',
 }
 

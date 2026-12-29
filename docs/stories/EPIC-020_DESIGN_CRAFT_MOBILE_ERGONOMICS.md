@@ -1,0 +1,56 @@
+# EPIC-020: Mony — Design Craft, Ergonomia Mobile & Data Storytelling (100 Melhorias · Ondas 1–4)
+
+**Status**: 🚧 IN PROGRESS (Onda 1 concluída ✅ · Onda 2 pronta para iniciar)  
+**Priority**: P0  
+**Created**: 2026-12-29  
+**Depends on**: EPIC-017, EPIC-018 & EPIC-019 (concluídos na PR #36)
+
+## Overview
+
+Endereçar todos os achados da 2ª rodada de testes ao vivo no deploy `892b239` e elevar o acabamento visual, ergonomia touch mobile (`≥ 44px`), acessibilidade e storytelling de dados em todo o Mony.
+
+---
+
+## Onda 1 — Correções do Teste ao Vivo (`892b239`) & Ergonomia Mobile (Itens 1–12) ✅ CONCLUÍDA
+
+### Story 20.1: 2FA 100% PT-BR & CTA Primário Liquid Glass
+- [x] Traduzidos 100% de `TwoFASetup.tsx` e `auth/verify-2fa/page.tsx` para PT-BR (`Ativar Autenticação em Dois Fatores (2FA)`, `Começar`, `Ativar 2FA`, instruções de QR Code e códigos de recuperação com botão copiar).
+- [x] Substituído o botão cinza apagado por `.liquid-btn liquid-btn-primary` com alto contraste e `apps/web/__tests__/auth.test.tsx` alinhado.
+
+### Story 20.2: Limpeza Imediata de Erros & Alvos de Toque Mobile em Auth
+- [x] Limpeza imediata do erro de validação do campo no `onChange` em `LoginForm.tsx`, `SignupForm.tsx` e `ForgotPasswordForm.tsx`.
+- [x] Expandida área de toque do botão de mostrar/ocultar senha (`min-w-[44px] min-h-[44px]`) e do `<label>` + checkbox (`h-5 w-5`) de Termos.
+
+### Story 20.3: `<title>` Limpo em Privacidade/Termos & Ergonomia da Landing Mobile
+- [x] Removido `· Mony` duplicado no `metadata.title` de `privacy/page.tsx` e `terms/page.tsx`.
+- [x] Elevada altura tátil das tabs do Hero Mockup no mobile (`min-h-[38px]`) e aplicado `transition-colors duration-150` em `app/page.tsx`.
+
+---
+
+## Onda 2 — Identidade Visual, Ilustrações, Storytelling & Planilha (Itens 13–50)
+
+### Story 20.4: Acabamento Liquid Glass & Storytelling no Dashboard
+- [ ] Borda especular superior sutil nos `.glass-panel` + resumo executivo de 1 linha no topo do Dashboard + popover explicativo da fórmula `Bancos − Comprometido = Livre`.
+
+### Story 20.5: Planilha & Lançamentos Inteligentes
+- [ ] Totalizador dinâmico dos lançamentos filtrados na busca + filtro 1-clique *"Sem categoria / Outros"* + cabeçalho sticky translúcido.
+
+---
+
+## Onda 3 — Contas, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 51–74)
+
+### Story 20.6: Cartões, Pendências & Open Finance
+- [ ] Barra de limite segmentada nos Cartões (Fatura Atual + Parcelas Futuras + Disponível) + barra de validade do consentimento Open Finance em Conexões.
+
+### Story 20.7: Fluxo, Calendário, Orçamentos & Metas
+- [ ] Projeção *"No ritmo atual, você fechará em R$ X"* no `BudgetCard` + checkpoints visuais (25/50/75/100%) no `GoalCard` + indicador "Hoje" destacado no Calendário.
+
+---
+
+## Onda 4 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA & PWA (Itens 75–100)
+
+### Story 20.8: Investimentos, Valuer B3 & IRPF
+- [ ] Filtro 1-clique *"Apenas abaixo do Preço Teto"* no Valuer + aviso de concentração > 15% por ativo em Investimentos + linha de referência R$ 20k no IRPF.
+
+### Story 20.9: Simuladores, Relatórios, IA & Aparência
+- [ ] Presets de meta 1-clique (`R$ 100k`, `R$ 500k`, `R$ 1M`) nos Simuladores + miniaturas visuais de gradientes nos Wallpapers em `settings/appearance` + etapas visuais de análise no `MonyAIDrawer`.

@@ -1,8 +1,6 @@
 /**
  * TwoFASetup component for TOTP 2FA configuration.
- *
- * Shows QR code, secret, and backup codes.
- * User scans QR with Google Authenticator/Authy.
+ * EPIC-020 Wave 1: 100% PT-BR + Apple Liquid Glass + Dark Mode + primary CTA.
  */
 
 'use client'
@@ -24,6 +22,7 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
   const [totp, setTotp] = useState('')
   const [validationError, setValidationError] = useState('')
   const [verifying, setVerifying] = useState(false)
+  const [copiedCodes, setCopiedCodes] = useState(false)
 
   const handleRequestSetup = async () => {
     try {
@@ -39,7 +38,7 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
 
   const handleConfirm = async () => {
     if (!totp || totp.length !== 6 || !/^\d+$/.test(totp)) {
-      setValidationError('Invalid code format (6 digits required)')
+      setValidationError('Formato inválido (6 dígitos obrigatórios)')
       return
     }
 
@@ -49,7 +48,7 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
       await verify2FA(totp)
       onSuccess?.()
     } catch (err) {
-      setValidationError(err instanceof Error ? err.message : 'Invalid verification code')
+      setValidationError(err instanceof Error ? err.message : 'Código de verificação inválido')
     } finally {
       setVerifying(false)
     }
@@ -57,75 +56,84 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
 
   if (step === 'request') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <div>
-          <h3 className="text-lg font-semibold text-gray-900">Enable Two-Factor Authentication</h3>
-          <p className="mt-2 text-sm text-gray-600">
-            Add an extra layer of security to your account by enabling 2FA.
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+            Ativar Autenticação em Dois Fatores (2FA)
+          </h3>
+          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
+            Adicione uma camada extra de segurança à sua conta financeira usando um aplicativo autenticador.
           </p>
         </div>
 
         {error && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-700">{error}</p>
+          <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/40">
+            <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{error}</p>
           </div>
         )}
 
-        <button
-          onClick={handleRequestSetup}
-          disabled={loading}
-          className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-blue-700 disabled:bg-gray-400 transition-colors"
-        >
-          {loading ? 'Setting up...' : 'Get started'}
-        </button>
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={handleRequestSetup}
+            disabled={loading}
+            className="liquid-btn liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
+          >
+            {loading ? 'Configurando...' : 'Começar'}
+          </button>
 
-        <button
-          onClick={onCancel}
-          disabled={loading}
-          className="w-full bg-gray-200 text-gray-800 py-2 px-4 rounded-lg font-medium hover:bg-gray-300 disabled:opacity-50 transition-colors"
-        >
-          Cancel
-        </button>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={loading}
+              className="liquid-btn liquid-btn-glass w-full py-2.5 px-4 rounded-xl text-sm font-medium disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h3 className="text-lg font-semibold text-gray-900">Scan QR Code</h3>
-        <p className="mt-2 text-sm text-gray-600">
-          Use Google Authenticator, Authy, or another TOTP app to scan this QR code.
+        <h3 className="text-lg font-bold text-slate-900 dark:text-white">Escanear QR Code</h3>
+        <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
+          Use o Google Authenticator, Authy ou 1Password para escanear este QR Code.
         </p>
       </div>
 
       {/* QR Code */}
       {qrCode && (
         <div className="flex justify-center">
-          <div className="bg-white p-4 rounded-lg border border-gray-200">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qrCode} alt="2FA QR Code" className="w-64 h-64" />
+            <img src={qrCode} alt="QR Code 2FA" className="w-56 h-56" />
           </div>
         </div>
       )}
 
       {/* Secret (fallback) */}
       <div>
-        <label className="block text-sm font-medium text-gray-700">
-          Can&apos;t scan? Enter this code manually:
+        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          Não consegue escanear? Digite esta chave manualmente:
         </label>
-        <div className="mt-2 p-3 bg-gray-100 rounded-lg font-mono text-center text-gray-800 break-all">
+        <div className="mt-2 p-3 bg-white/70 dark:bg-white/10 border border-white/60 dark:border-white/15 rounded-xl font-mono text-center text-sm text-slate-800 dark:text-slate-100 break-all">
           {secret}
         </div>
       </div>
 
       {/* TOTP input */}
       <div>
-        <label htmlFor="totp" className="block text-sm font-medium text-gray-700">
-          Enter 6-digit code from your app
+        <label htmlFor="totp" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          Digite o código de 6 dígitos do aplicativo
         </label>
         <input
           type="text"
+          inputMode="numeric"
           id="totp"
           value={totp}
           onChange={(e) => {
@@ -134,57 +142,73 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
           }}
           maxLength={6}
           placeholder="000000"
-          className={`mt-2 w-full px-4 py-2 border rounded-lg text-center text-2xl font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-            validationError ? 'border-red-500' : 'border-gray-300'
+          className={`liquid-input mt-2 w-full px-4 py-2.5 text-center text-2xl font-mono tracking-widest ${
+            validationError ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
           }`}
         />
         {validationError && (
-          <p className="mt-1 text-sm text-red-500">{validationError}</p>
+          <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{validationError}</p>
         )}
       </div>
 
       {/* Backup codes */}
       {backupCodes.length > 0 && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
-          <p className="font-semibold text-amber-900 mb-3">Save these backup codes</p>
-          <p className="text-sm text-amber-800 mb-3">
-            If you lose access to your authenticator app, you can use these codes to regain access.
-          </p>
-          <div className="grid grid-cols-2 gap-2 mb-3">
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/40 space-y-3">
+          <div>
+            <p className="font-bold text-sm text-amber-900 dark:text-amber-200">
+              Guarde estes códigos de recuperação
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+              Se perder acesso ao aplicativo autenticador, você pode usar um destes códigos para entrar.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             {backupCodes.map((code, idx) => (
-              <code key={idx} className="bg-white p-2 rounded text-center font-mono text-sm text-gray-800">
+              <code
+                key={idx}
+                className="bg-white/80 dark:bg-slate-900/70 p-2 rounded-lg text-center font-mono text-xs font-semibold text-slate-800 dark:text-slate-100 border border-amber-300/40"
+              >
                 {code}
               </code>
             ))}
           </div>
           <button
+            type="button"
             onClick={() => {
-              const text = backupCodes.join('\n')
-              navigator.clipboard.writeText(text)
+              navigator.clipboard?.writeText(backupCodes.join('\n')).then(() => {
+                setCopiedCodes(true)
+                window.setTimeout(() => setCopiedCodes(false), 1800)
+              }).catch(() => undefined)
             }}
-            className="text-sm text-amber-600 hover:underline"
+            className="text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline"
           >
-            Copy codes
+            {copiedCodes ? 'Códigos copiados! ✓' : 'Copiar códigos'}
           </button>
         </div>
       )}
 
       {/* Confirm button */}
-      <button
-        onClick={handleConfirm}
-        disabled={totp.length !== 6 || loading || verifying}
-        className="w-full bg-green-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-green-700 disabled:bg-gray-400 transition-colors"
-      >
-        {loading || verifying ? 'Enabling...' : 'Enable 2FA'}
-      </button>
+      <div className="space-y-2.5">
+        <button
+          type="button"
+          onClick={handleConfirm}
+          disabled={totp.length !== 6 || loading || verifying}
+          className="liquid-btn liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
+        >
+          {loading || verifying ? 'Ativando...' : 'Ativar 2FA'}
+        </button>
 
-      <button
-        onClick={onCancel}
-        disabled={loading}
-        className="w-full bg-gray-200 text-gray-800 py-2 px-4 rounded-lg font-medium hover:bg-gray-300 disabled:opacity-50 transition-colors"
-      >
-        Cancel
-      </button>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={loading}
+            className="liquid-btn liquid-btn-glass w-full py-2.5 px-4 rounded-xl text-sm font-medium disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+        )}
+      </div>
     </div>
   )
 }

@@ -237,7 +237,7 @@ export default function Home() {
                   key={id}
                   type="button"
                   onClick={() => setHeroPreviewTab(id)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 min-h-[38px] sm:min-h-[32px] py-1.5 rounded-lg text-xs sm:text-[11px] font-bold transition-colors duration-150 whitespace-nowrap shrink-0 ${
                     heroPreviewTab === id
                       ? 'liquid-nav-active shadow-sm'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/10'

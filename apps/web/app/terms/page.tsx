@@ -3,7 +3,7 @@ import { ArrowLeft, FileCheck2 } from 'lucide-react'
 import { MonyLogo } from '@/components/brand/MonyLogo'
 
 export const metadata = {
-  title: 'Termos de Uso · Mony',
+  title: 'Termos de Uso',
   description: 'Termos e condições de uso da plataforma financeira Mony',
 }
 
