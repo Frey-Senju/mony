@@ -417,6 +417,63 @@ def _norm_installment_key(text: str) -> str:
     return cleaned[:60] or "parcelamento"
 
 
+def _stitch_installment_chains(
+    entries: list[tuple[str, "Transaction"]],
+) -> list[list[tuple[str, "Transaction"]]]:
+    """Stitch one purchase group's installment transactions into chains.
+
+    ``entries`` are (statement_ym, transaction) pairs that share the same
+    normalized label and installment total. A chain is the installment
+    sequence (1..N) of a single purchase: each installment number appears
+    at most once per chain. Entries are consumed in installment order and
+    attached to the chain whose latest installment is their immediate
+    predecessor (previous number; previous month preferred), breaking ties
+    by the closest latest amount. An entry that fits no chain starts a new
+    one — a genuinely parallel purchase with the same label/total (e.g.
+    two HBL plans of different values on the same card).
+
+    The installment amount is deliberately NOT part of the purchase
+    identity: plans whose installment value changes over time (e.g. an
+    annually readjusted consórcio) are one purchase, and keying chains by
+    amount split them into one chain per distinct value, multiplying the
+    projection (11 chains for a single 77-installment consórcio).
+    """
+    ordered = sorted(
+        entries,
+        key=lambda pair: (
+            int(pair[1].installment_number or 1),
+            pair[0],
+            pair[1].transaction_date,
+            float(pair[1].amount),
+        ),
+    )
+    chains: list[dict] = []
+    for ym, tx in ordered:
+        num = int(tx.installment_number or 1)
+        amt = float(tx.amount)
+        best = None
+        best_score = None
+        for ch in chains:
+            if num in ch["nums"]:
+                continue
+            last_num, last_ym, last_amt = ch["latest"]
+            if last_num >= num:
+                continue
+            immediate = 0 if (last_num == num - 1 and last_ym == _shift_month(ym, -1)) else 1
+            score = (immediate, abs(last_amt - amt), -last_num)
+            if best_score is None or score < best_score:
+                best_score = score
+                best = ch
+        if best is None:
+            best = {"nums": set(), "items": [], "latest": (0, "", 0.0)}
+            chains.append(best)
+        best["items"].append((ym, tx))
+        best["nums"].add(num)
+        if num >= best["latest"][0]:
+            best["latest"] = (num, ym, amt)
+    return [ch["items"] for ch in chains]
+
+
 _PT_MONTH_SHORT = [
     "", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
     "Jul", "Ago", "Set", "Out", "Nov", "Dez",
@@ -603,21 +660,27 @@ async def get_installments_projection(
         .all()
     )
 
-    # Group into unique installment chains to avoid double-counting when multiple
-    # monthly statements for the same purchase have already been imported.
-    chains: dict[tuple[str, float, int], list[tuple[str, Transaction]]] = {}
+    # Group into purchases (normalized label + installment total), then stitch
+    # each purchase's installments into chains by installment sequence. The
+    # amount is NOT part of the purchase identity (see _stitch_installment_chains):
+    # keying by amount split a single consórcio whose installment is readjusted
+    # over time into 11 chains of 77, projecting ~11x the real commitment.
+    groups: dict[tuple[str, int], list[tuple[str, Transaction]]] = {}
     for tx in txs:
         ym = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
         base_label = tx.merchant_name or tx.description
-        key = (_norm_installment_key(base_label), round(float(tx.amount), 2), int(tx.installment_total or 1))
-        chains.setdefault(key, []).append((ym, tx))
+        key = (_norm_installment_key(base_label), int(tx.installment_total or 1))
+        groups.setdefault(key, []).append((ym, tx))
+
+    chains: list[list[tuple[str, Transaction]]] = []
+    for group_entries in groups.values():
+        chains.extend(_stitch_installment_chains(group_entries))
 
     bucket_items: dict[str, list[dict]] = {m: [] for m in window}
     active_chains_count = 0
 
-    for (_norm_key, amt, total_inst), entries in chains.items():
-        # Sort by (statement_month, installment_number)
-        entries.sort(key=lambda pair: (pair[0], int(pair[1].installment_number or 0)))
+    for entries in chains:
+        total_inst = int(entries[0][1].installment_total or 1)
         recorded_months: set[str] = set()
         chain_active_in_window = False
 
@@ -629,7 +692,7 @@ async def get_installments_projection(
                 bucket_items[ym].append({
                     "description": clean_desc,
                     "merchant_name": tx.merchant_name,
-                    "amount": amt,
+                    "amount": round(float(tx.amount), 2),
                     "installment_number": int(tx.installment_number or 1),
                     "installment_total": total_inst,
                     "status": "recorded",
@@ -637,8 +700,11 @@ async def get_installments_projection(
                     "original_purchase_date": tx.original_purchase_date.isoformat() if tx.original_purchase_date else None,
                 })
 
-        # Project remaining installments forward from the latest recorded installment
-        latest_ym, latest_tx = entries[-1]
+        # Project remaining installments forward from the latest recorded installment,
+        # using that installment's own amount (the most recent value of the plan).
+        latest_ym, latest_tx = max(
+            entries, key=lambda pair: (int(pair[1].installment_number or 1), pair[0])
+        )
         latest_num = int(latest_tx.installment_number or 1)
         clean_desc = re.sub(r"\s*\(\d{1,2}/\d{1,2}\)\s*", "", latest_tx.description or "").strip() or latest_tx.description
 
@@ -649,7 +715,7 @@ async def get_installments_projection(
                 bucket_items[proj_ym].append({
                     "description": clean_desc,
                     "merchant_name": latest_tx.merchant_name,
-                    "amount": amt,
+                    "amount": round(float(latest_tx.amount), 2),
                     "installment_number": next_num,
                     "installment_total": total_inst,
                     "status": "projected",
