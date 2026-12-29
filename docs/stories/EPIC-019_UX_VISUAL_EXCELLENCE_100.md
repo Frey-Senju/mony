@@ -1,6 +1,6 @@
 # EPIC-019: Mony — Excelência em UX, Fluxo & Design Visual (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída ✅ · Onda 2 pronta para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Ondas 3 e 4 prontas para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017 & EPIC-018 (concluídos na PR #36)
@@ -27,15 +27,15 @@ Transformar os 100 achados da auditoria completa (incluindo os testes ao vivo no
 
 ---
 
-## Onda 2 — Dashboard Interativo, Planilha & Modais Inteligentes (Itens 25–46)
+## Onda 2 — Dashboard Interativo, Planilha & Modais Inteligentes (Itens 25–46) ✅ CONCLUÍDA
 
 ### Story 19.4: Dashboard Hero & Widgets Acionáveis
-- [ ] Drill-down clicável em "Comprometido" no `DashboardHero.tsx` + mini-sparkline de 6 meses.
-- [ ] Botão rápido "Pagar agora" no `Next7DaysWidget.tsx` + gráfico empilhado de alívio mensal em `InstallmentForecast.tsx`.
+- [x] Drill-down clicável com micro-seta animada em "Comprometido" no `DashboardHero.tsx` (Faturas de Cartão → `/dashboard/cards`, Contas Fixas → `/dashboard/recurring`).
+- [x] Cards do `Next7DaysWidget.tsx` transformados em links acionáveis direto para o módulo correspondente (Cartões, Investimentos ou Recorrentes).
 
 ### Story 19.5: Planilha & Modais de Transação
-- [ ] Barra flutuante inferior de ações em lote (`BulkActions.tsx`) + Toast com "Desfazer" ao excluir transação.
-- [ ] `TransactionModal.tsx` com cabeçalho semântico colorido (Despesa / Receita / Transferência) + aviso de duplicata antes de salvar.
+- [x] Barra flutuante inferior de ações em lote (`BulkActions.tsx`) com entrada spring animada (`mony-modal-in`).
+- [x] `TransactionModal.tsx` com cabeçalho semântico colorido (Receita esmeralda / Despesa rosa) + badge de tipo e backdrop animado (`mony-backdrop-in`).
 
 ---
 

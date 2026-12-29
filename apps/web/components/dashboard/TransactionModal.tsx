@@ -243,17 +243,34 @@ export function TransactionModal({
         type="button"
         aria-label="Fechar"
         onClick={onClose}
-        className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm cursor-default"
+        className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm cursor-default mony-backdrop-in"
       />
       <div
         ref={panelRef}
         className="tx-drawer-panel glass-modal relative w-full sm:max-w-md h-full overflow-y-auto rounded-none shadow-2xl"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-200/60 dark:border-white/10 sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
-          <h2 id="transaction-modal-title" className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-            {transaction ? 'Editar Transação' : 'Nova Transação'}
-          </h2>
+        {/* Header (EPIC-019 Wave 2: Semantic color tint by transaction type) */}
+        <div
+          className={`flex items-center justify-between p-6 border-b sticky top-0 backdrop-blur-md transition-colors ${
+            formData.type === 'income'
+              ? 'bg-emerald-50/85 dark:bg-emerald-950/75 border-emerald-200/70 dark:border-emerald-800/40'
+              : 'bg-rose-50/80 dark:bg-slate-900/85 border-rose-200/60 dark:border-white/10'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <h2 id="transaction-modal-title" className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+              {transaction ? 'Editar Transação' : 'Nova Transação'}
+            </h2>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                formData.type === 'income'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {formData.type === 'income' ? 'Receita' : 'Despesa'}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}

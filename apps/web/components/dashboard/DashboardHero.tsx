@@ -454,7 +454,7 @@ export function DashboardHero({
           <div className="space-y-1.5">
             <Link
               href="/dashboard/cards"
-              className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/65 dark:border-white/10 hover:bg-white/80 dark:hover:bg-white/10 transition"
+              className="group/row flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/65 dark:border-white/10 hover:bg-white/85 dark:hover:bg-white/10 transition-all hover:translate-x-0.5"
             >
               <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <span className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -462,14 +462,15 @@ export function DashboardHero({
                 </span>
                 Faturas de Cartão
               </span>
-              <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-white money-value">
+              <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-slate-900 dark:text-white money-value">
                 {formatBRL(committedSummary.cardsCommitted)}
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover/row:opacity-100 group-hover/row:translate-x-0.5 transition" aria-hidden="true" />
               </span>
             </Link>
 
             <Link
               href="/dashboard/recurring"
-              className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/65 dark:border-white/10 hover:bg-white/80 dark:hover:bg-white/10 transition"
+              className="group/row flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/65 dark:border-white/10 hover:bg-white/85 dark:hover:bg-white/10 transition-all hover:translate-x-0.5"
             >
               <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -479,12 +480,13 @@ export function DashboardHero({
                   ? 'Despesas do Mês'
                   : 'Contas Fixas & Boletos'}
               </span>
-              <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-white money-value">
+              <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-slate-900 dark:text-white money-value">
                 {formatBRL(
                   committedSummary.usedExpenseFallback
                     ? committedSummary.totalCommitted
                     : committedSummary.fixedAndBoletosCommitted
                 )}
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover/row:opacity-100 group-hover/row:translate-x-0.5 transition" aria-hidden="true" />
               </span>
             </Link>
           </div>
