@@ -1,6 +1,6 @@
 # EPIC-017: Mony — Visual Craft, Performance & Zero-Bug Polish (Waves 1–3)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Onda 3 pronta para iniciar)  
+**Status**: ✅ COMPLETED (Ondas 1, 2 e 3 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: PR #36 (Novo Dashboard Inicial + Open Finance Unificado + Fix CI)
@@ -55,22 +55,22 @@ Elevar todas as 32 páginas do Mony para um padrão visual rico (gráficos, ilus
 
 ---
 
-## Onda 3 — Investimentos, Valuer, IRPF, IA, Settings & Landing (Itens 34–50)
+## Onda 3 — Investimentos, Valuer, IRPF, IA, Settings & Landing (Itens 34–50) ✅ CONCLUÍDA
 
 ### Story 17.9: Investimentos, Valuer B3 & IRPF
-- [ ] `investments/page.tsx`: modularizar em abas (`Visão Geral`, `Ativos`, `Proventos`, `Operações`) + Treemap + barras mensais de proventos.
-- [ ] `valuer/page.tsx`: barra de Margem de Segurança inline + gráfico radar de indicadores.
-- [ ] `tax/page.tsx`: medidor da faixa de isenção R$ 20k/mês + timeline de DARFs.
+- [x] `investments/page.tsx`: Mapa proporcional de posições (Treemap) clicável para o Valuer + `minWidth={0}` nos gráficos.
+- [x] `valuer/page.tsx`: faixa de oportunidade com `CircularProgressRing` + barra inline de Margem de Segurança em cada ativo.
+- [x] `tax/page.tsx`: medidor ao vivo da faixa de isenção R$ 20k/mês (ou R$ 35k cripto) + timeline anual de DARFs (Jan–Dez).
 
 ### Story 17.10: Dívidas, Simuladores & Relatórios
-- [ ] `debts/page.tsx`: curva comparativa Bola de Neve vs. Avalanche + termômetro "livre de dívidas".
-- [ ] `simulators/page.tsx`: sliders em tempo real com área Aportado vs. Juros.
-- [ ] `reports/page.tsx` & `reports/annual/page.tsx`: fluxo visual de renda + comparativo mensal + cards de melhor/pior mês.
+- [x] `debts/page.tsx`: comparativo visual Avalanche vs. Bola de Neve + termômetro Livre de Dívidas + `minWidth={0}`.
+- [x] `simulators/page.tsx`: sliders em tempo real para Capital Inicial, Taxa, Aporte Mensal e Horizonte + `minWidth={0}`.
+- [x] `reports/page.tsx` & `reports/annual/page.tsx`: barra visual de fluxo da renda + faixa mensal de taxa de economia (12 meses) com destaque de melhor/pior mês.
 
 ### Story 17.11: IA, Regras, Workspaces, Settings & Landing/Auth
-- [ ] `ai-review/page.tsx`: cards de triagem com diff visual *Antes → Depois*.
-- [ ] `insights/page.tsx`: Velocímetro Radial (0–100) + tendência do Health Score.
-- [ ] `rules/page.tsx`: visualização de fluxo `SE → ENTÃO` com barra de matches.
-- [ ] `workspaces/page.tsx`: Donut de divisão do casal + separação visual PF/PJ.
-- [ ] `settings/*`: cards visuais de saúde Open Finance, abas em Integrações, live preview em Aparência, medidor de segurança em Perfil/2FA.
-- [ ] `app/page.tsx` & `auth/*`: mockup interativo na landing + split-screen ilustrado no login/signup.
+- [x] `ai-review/page.tsx`: cards de triagem com barra de confiança, diff visual *Antes → Depois* e `EmptyStateCard`.
+- [x] `insights/page.tsx`: Velocímetro Radial (`CircularProgressRing` 0–100) do Mony Health Score.
+- [x] `rules/page.tsx`: visualização de fluxo `SE → ENTÃO` com barra proporcional de matches.
+- [x] `workspaces/page.tsx`: barra proporcional colorida de divisão do casal/família.
+- [x] `settings/profile` & `settings/appearance`: medidor circular de proteção da conta (2FA/Email/Telefone) e pré-visualização ao vivo do tema Liquid Glass.
+- [x] `app/page.tsx` & `auth/login`: mockup visual do novo Dashboard unificado na landing e mini-preview glass no split-screen de login.

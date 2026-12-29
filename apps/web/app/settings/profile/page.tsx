@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { TwoFASetup } from '@/components/auth/TwoFASetup'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 import { dispatchToast } from '@/components/ui/ToastProvider'
 import { useAuth } from '@/stores/auth/useAuth'
 
@@ -492,6 +493,36 @@ function ProfileContent() {
 
           {/* Card 3: 2FA (TOTP) Security */}
           <div className="glass-card p-6 space-y-4">
+            {/* EPIC-017 Wave 3: Visual Account Security Score Meter */}
+            {profile && (() => {
+              const secScore =
+                (profile.is_email_verified ? 30 : 0) +
+                (profile.two_factor_enabled ? 50 : 0) +
+                (profile.phone ? 20 : 0)
+              return (
+                <div className="rounded-xl p-3.5 bg-white/55 dark:bg-white/5 border border-white/60 dark:border-white/10 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <CircularProgressRing
+                      percentage={secScore}
+                      size={48}
+                      strokeWidth={5}
+                      color={secScore >= 80 ? '#10b981' : secScore >= 50 ? '#0071E3' : '#f59e0b'}
+                      label={`${secScore}%`}
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Nível de Proteção da Conta
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {profile.two_factor_enabled
+                          ? 'Excelente! 2FA TOTP ativo e dados protegidos.'
+                          : 'Ative o 2FA abaixo para elevar sua proteção para 100%.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 {profile?.two_factor_enabled ? (

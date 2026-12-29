@@ -7,10 +7,10 @@ import {
   X,
   RefreshCw,
   CheckCheck,
-  ShieldCheck,
   Filter,
 } from 'lucide-react'
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard'
 import { useAuth } from '@/stores/auth/useAuth'
 import type { AISuggestionItem } from '@/components/ai/AISuggestionsBanner'
 
@@ -257,31 +257,46 @@ function AIReviewContent() {
         {loading ? (
           <div className="glass-card p-8 text-sm text-slate-500">Carregando sugestões da Mony IA...</div>
         ) : items.length === 0 ? (
-          <div className="glass-panel p-10 text-center space-y-2">
-            <ShieldCheck className="w-10 h-10 mx-auto text-emerald-500" />
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Tudo revisado e consistente!
-            </h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Não há sugestões {statusFilter === 'pending' ? 'pendentes' : statusFilter === 'applied' ? 'aplicadas' : 'dispensadas'} neste filtro. Clique em <strong>Executar Auditoria Completa</strong> sempre que importar novas contas ou transações.
-            </p>
-          </div>
+          <EmptyStateCard
+            title="Tudo revisado e consistente!"
+            description={`Não há sugestões ${statusFilter === 'pending' ? 'pendentes' : statusFilter === 'applied' ? 'aplicadas' : 'dispensadas'} neste filtro. Clique em Executar Auditoria Completa sempre que importar novas contas ou transações.`}
+          />
         ) : (
-          items.map((sug) => (
+          items.map((sug) => {
+            const confPct = Math.round(sug.confidence * 100)
+            return (
             <article
               key={sug.id}
-              className="glass-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="glass-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 border-l-4"
+              style={{ borderLeftColor: confPct >= 85 ? '#10b981' : '#f59e0b' }}
             >
-              <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="space-y-2 flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent)]">
                     {TYPE_LABELS[sug.suggestion_type] || sug.suggestion_type}
                   </span>
-                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    {Math.round(sug.confidence * 100)}% confiança
-                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    <div className="w-16 h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden" aria-hidden="true">
+                      <div
+                        className={`h-full rounded-full ${confPct >= 85 ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                        style={{ width: `${confPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {confPct}% confiança
+                    </span>
+                  </div>
                 </div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">{sug.title}</h3>
+                <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                  <span className="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 font-semibold">
+                    Antes: Pendente / Divergente
+                  </span>
+                  <span className="text-slate-400 font-bold" aria-hidden="true">→</span>
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold">
+                    Depois: {TYPE_LABELS[sug.suggestion_type] || 'Ajuste IA'}
+                  </span>
+                </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {sug.reason}
                 </p>
@@ -309,7 +324,8 @@ function AIReviewContent() {
                 </div>
               )}
             </article>
-          ))
+            )
+          })
         )}
       </section>
     </div>

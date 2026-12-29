@@ -447,6 +447,34 @@ function TaxIrpfContent() {
               </p>
             </div>
 
+            {/* EPIC-017 Wave 3: Live R$ 20k / R$ 35k Exemption Gauge */}
+            {(simClass === 'stock' || simClass === 'crypto') && simMode === 'swing' && (() => {
+              const limit = simClass === 'crypto' ? 35000 : 20000
+              const salesNum = Number(simSales) || 0
+              const ratio = Math.min(100, Math.round((salesNum / limit) * 100))
+              const exceeded = salesNum > limit
+              return (
+                <div className="rounded-xl p-3 bg-white/55 dark:bg-white/5 border border-white/60 dark:border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span className="text-slate-700 dark:text-slate-200">
+                      Medidor da Faixa de Isenção ({simClass === 'crypto' ? 'Cripto R$ 35k/mês' : 'Ações Swing R$ 20k/mês'})
+                    </span>
+                    <span className={exceeded ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                      {exceeded ? `Acima do teto (${brl(salesNum - limit)})` : `Restam ${brl(limit - salesNum)} isentos`}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200/75 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        exceeded ? 'bg-rose-500' : ratio >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${ratio}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })()}
+
             <form onSubmit={runDarfSim} className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Classe</label>
@@ -558,6 +586,29 @@ function TaxIrpfContent() {
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Apuração Automática de Vendas Registradas em {year}
             </h2>
+            {/* EPIC-017 Wave 3: 12-Month DARF Status Timeline */}
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+              {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'].map((label, idx) => {
+                const ymKey = `${year}-${String(idx + 1).padStart(2, '0')}`
+                const monthRows = data.monthly_darf.filter((r) => r.ym === ymKey || r.month === idx + 1)
+                const totalDue = monthRows.reduce((acc, r) => acc + (r.darf_amount || 0), 0)
+                const hasExempt = monthRows.some((r) => r.is_exempt)
+                const tone =
+                  totalDue > 0
+                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                    : hasExempt || monthRows.length > 0
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10 text-slate-400'
+                return (
+                  <div key={label} className={`rounded-xl px-2 py-1.5 border text-center ${tone}`}>
+                    <span className="block text-[10px] font-bold">{label}</span>
+                    <span className="block text-[9px] font-semibold truncate money-value">
+                      {totalDue > 0 ? brl(totalDue) : monthRows.length > 0 ? 'Isento' : '—'}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
             {data.monthly_darf.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">
                 Nenhuma venda de renda variável registrada em {year}. Quando você registrar vendas na aba Investimentos, a apuração mensal de DARF aparecerá aqui automaticamente.

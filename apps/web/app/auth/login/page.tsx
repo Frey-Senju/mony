@@ -63,6 +63,26 @@ export default function LoginPage() {
                 )
               })}
             </ul>
+
+            {/* EPIC-017 Wave 3: Mini Glass Visual Preview */}
+            <div className="rounded-2xl p-4 bg-white/55 dark:bg-white/5 border border-white/60 dark:border-white/10 grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Saldo Unificado
+                </p>
+                <p className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  R$ 24.850,00
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                  Comprometido
+                </p>
+                <p className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  R$ 6.420,00
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="pt-6 border-t border-white/40 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">

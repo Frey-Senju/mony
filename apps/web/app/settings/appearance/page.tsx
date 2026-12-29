@@ -403,6 +403,53 @@ function AppearanceStudio() {
           </div>
         </section>
       </div>
+
+      {/* EPIC-017 Wave 3: Live Mini-Dashboard Preview */}
+      <section className="glass-panel p-5 space-y-3" aria-label="Pré-visualização ao vivo do tema">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Pré-visualização ao Vivo (Liquid Glass)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Veja em tempo real como seus cards, acento, contraste e Modo Privacidade ficam no painel
+            </p>
+          </div>
+          <span
+            className="px-3 py-1 rounded-full text-[11px] font-bold text-white shadow-sm"
+            style={{ backgroundColor: settings.accentHex }}
+          >
+            Cor ativa · {settings.accentHex}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="glass-card p-4 border-emerald-500/25">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Dinheiro nos Bancos</p>
+            <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 money-value">
+              R$ 24.850,00
+            </p>
+            <span className="text-[10px] text-slate-500">3 contas Open Finance</span>
+          </div>
+          <div className="glass-card p-4 border-rose-500/25">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Comprometido no Mês</p>
+            <p className="text-lg font-extrabold text-rose-600 dark:text-rose-400 mt-1 money-value">
+              R$ 6.420,00
+            </p>
+            <span className="text-[10px] text-slate-500">Faturas + Contas fixas</span>
+          </div>
+          <div className="glass-card p-4 flex flex-col justify-between">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Ação Principal</p>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="liquid-btn liquid-btn-primary px-3 py-1.5 rounded-xl text-xs font-semibold">
+                + Nova Transação
+              </span>
+              <span className="liquid-btn liquid-btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold">
+                Filtros
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

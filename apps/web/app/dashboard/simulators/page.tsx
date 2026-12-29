@@ -1055,6 +1055,16 @@ function SimulatorsContent() {
                   onChange={(e) => setInitialCapital(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
                 />
+                <input
+                  type="range"
+                  aria-label="Ajustar capital inicial"
+                  min={0}
+                  max={250000}
+                  step={1000}
+                  value={Math.min(250000, initialCapital)}
+                  onChange={(e) => setInitialCapital(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
+                />
               </label>
               <label className="space-y-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Taxa (% a.m.)</span>
@@ -1067,6 +1077,16 @@ function SimulatorsContent() {
                   onChange={(e) => setMonthlyRatePct(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
                 />
+                <input
+                  type="range"
+                  aria-label="Ajustar taxa mensal"
+                  min={0.1}
+                  max={5}
+                  step={0.05}
+                  value={Math.min(5, monthlyRatePct)}
+                  onChange={(e) => setMonthlyRatePct(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
+                />
               </label>
               <label className="space-y-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Aporte Mensal (R$)</span>
@@ -1077,6 +1097,16 @@ function SimulatorsContent() {
                   value={monthlyContribution}
                   onChange={(e) => setMonthlyContribution(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
+                />
+                <input
+                  type="range"
+                  aria-label="Ajustar aporte mensal"
+                  min={0}
+                  max={20000}
+                  step={250}
+                  value={Math.min(20000, monthlyContribution)}
+                  onChange={(e) => setMonthlyContribution(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
                 />
               </label>
               <label className="space-y-1 text-xs">
@@ -1110,6 +1140,16 @@ function SimulatorsContent() {
                   value={investYears}
                   onChange={(e) => setInvestYears(Math.min(20, Math.max(1, Number(e.target.value) || 10)))}
                   className="input-base"
+                />
+                <input
+                  type="range"
+                  aria-label="Ajustar horizonte em anos"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={investYears}
+                  onChange={(e) => setInvestYears(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
                 />
               </label>
             </div>
@@ -1169,7 +1209,7 @@ function SimulatorsContent() {
               Evolução Patrimonial: Aportes vs. Juros Compostos
             </h3>
             <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={investResult.chartPoints} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
                   <XAxis dataKey="label" tick={{ fontSize: 12 }} />

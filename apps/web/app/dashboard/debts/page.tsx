@@ -477,7 +477,7 @@ function DebtsContent() {
               Evolução do Patrimônio Líquido (6 Meses)
             </h2>
             <div className="h-48 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={netWorth.history_6m} margin={{ top: 6, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -642,6 +642,44 @@ function DebtsContent() {
               </p>
             </div>
           </div>
+
+          {/* EPIC-017 Wave 3: Visual Comparison Bar (Avalanche vs Snowball) */}
+          {(() => {
+            const maxInt = Math.max(1, strategy.avalanche.total_interest, strategy.snowball.total_interest)
+            const avalPct = Math.max(6, Math.round((strategy.avalanche.total_interest / maxInt) * 100))
+            const snowPct = Math.max(6, Math.round((strategy.snowball.total_interest / maxInt) * 100))
+            return (
+              <div className="rounded-xl p-3.5 bg-white/50 dark:bg-white/5 border border-white/60 dark:border-white/10 space-y-2.5 text-xs">
+                <p className="font-bold text-slate-800 dark:text-slate-100">
+                  Comparativo Visual de Juros Totais · Termômetro Livre de Dívidas
+                </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-3">
+                    <span className="w-24 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                      Avalanche
+                    </span>
+                    <div className="flex-1 h-2.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500" style={{ width: `${avalPct}%` }} />
+                    </div>
+                    <span className="w-24 text-right font-bold tabular-nums money-value shrink-0">
+                      {brl(strategy.avalanche.total_interest)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="w-24 text-[11px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
+                      Bola de Neve
+                    </span>
+                    <div className="flex-1 h-2.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-blue-500 transition-all duration-500" style={{ width: `${snowPct}%` }} />
+                    </div>
+                    <span className="w-24 text-right font-bold tabular-nums money-value shrink-0">
+                      {brl(strategy.snowball.total_interest)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
         </section>
       )}
 

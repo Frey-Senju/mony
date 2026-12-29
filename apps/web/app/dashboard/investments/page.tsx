@@ -742,7 +742,7 @@ function InvestmentsContent() {
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">Alocação por Classe de Ativo</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
               <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <PieChart>
                     <Pie
                       data={portfolio.allocation_by_class}
@@ -787,7 +787,7 @@ function InvestmentsContent() {
               </span>
             </div>
             <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={portfolio.monthly_dividends_12m}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -806,6 +806,64 @@ function InvestmentsContent() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* EPIC-017 Wave 3: Proportional Portfolio Treemap Strip */}
+      {portfolio && portfolio.assets.length > 0 && (
+        <section className="glass-card p-5 space-y-3" aria-label="Mapa proporcional da carteira">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Mapa da Carteira (Top Posições por Peso &amp; Performance)
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Clique em qualquer bloco para abrir o Raio-X fundamentalista no Valuer
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {portfolio.assets.length} ativo(s)
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[...portfolio.assets]
+              .sort((a, b) => (b.portfolio_pct || 0) - (a.portfolio_pct || 0))
+              .slice(0, 12)
+              .map((asset) => {
+                const weight = Math.max(8, Math.min(34, asset.portfolio_pct || 10))
+                const isUp = (asset.gain_pct || 0) >= 0
+                return (
+                  <button
+                    key={asset.id}
+                    type="button"
+                    onClick={() => setDossierTicker(asset.ticker)}
+                    style={{ flexGrow: Math.round(weight), flexBasis: `${Math.max(110, Math.round(weight * 5))}px` }}
+                    className={`rounded-xl p-3 text-left border transition hover:scale-[1.01] ${
+                      isUp
+                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-900 dark:text-emerald-100'
+                        : 'bg-rose-500/12 border-rose-500/30 text-rose-900 dark:text-rose-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-extrabold">{asset.ticker}</span>
+                      <span className="text-[10px] font-bold opacity-80 tabular-nums">
+                        {(asset.portfolio_pct || 0).toFixed(1)}%
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-bold mt-1 tabular-nums money-value">
+                      {brl(asset.current_value)}
+                    </p>
+                    <p
+                      className={`text-[10px] font-semibold tabular-nums ${
+                        isUp ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {pct(asset.gain_pct)}
+                    </p>
+                  </button>
+                )
+              })}
           </div>
         </section>
       )}

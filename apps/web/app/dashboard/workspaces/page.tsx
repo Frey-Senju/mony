@@ -527,6 +527,32 @@ function WorkspacesHub() {
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <UserPlus className="w-4 h-4 text-blue-500" /> Membros &amp; Participação
                 </h3>
+                {/* EPIC-017 Wave 3: Proportional Couple/Family Share Bar */}
+                {activeWs.settlement.balances.length > 0 && (() => {
+                  const palette = ['#0071E3', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899']
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="h-2.5 rounded-full overflow-hidden flex bg-slate-200/70 dark:bg-white/10">
+                        {activeWs.settlement.balances.map((b, idx) => (
+                          <div
+                            key={b.member_id}
+                            title={`${b.member_name}: ${b.share_pct}%`}
+                            style={{ width: `${Math.max(4, b.share_pct)}%`, backgroundColor: palette[idx % palette.length] }}
+                            className="h-full transition-all duration-500"
+                          />
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                        {activeWs.settlement.balances.map((b, idx) => (
+                          <span key={b.member_id} className="inline-flex items-center gap-1 font-semibold">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: palette[idx % palette.length] }} />
+                            {b.member_name} ({b.share_pct}%)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })()}
                 <div className="space-y-2">
                   {activeWs.settlement.balances.map((b) => (
                     <div key={b.member_id} className="glass-card p-3 flex items-center justify-between text-xs">

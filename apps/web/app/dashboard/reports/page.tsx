@@ -411,6 +411,38 @@ function ReportsContent() {
             netBalance={summary?.net_balance ?? 0}
             loading={loading}
           />
+          {/* EPIC-017 Wave 3: Visual Income Flow Bar (Despesas vs Economia) */}
+          {!loading && summary && (summary.total_income > 0 || summary.total_expenses > 0) && (() => {
+            const totalBase = Math.max(1, summary.total_income, summary.total_expenses)
+            const expPct = Math.min(100, Math.round((summary.total_expenses / totalBase) * 100))
+            const savePct = Math.max(0, 100 - expPct)
+            return (
+              <div className="mt-4 glass-card p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-slate-700 dark:text-slate-200">
+                    Fluxo da Renda no Período
+                  </span>
+                  <span className={summary.net_balance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                    {summary.net_balance >= 0
+                      ? `${savePct}% economizado · ${expPct}% comprometido`
+                      : `Despesas acima da renda (${expPct}%)`}
+                  </span>
+                </div>
+                <div className="h-3 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden flex">
+                  <div
+                    className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500"
+                    style={{ width: `${expPct}%` }}
+                  />
+                  {summary.net_balance > 0 && (
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                      style={{ width: `${savePct}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            )
+          })()}
           {!loading &&
             summary &&
             summary.total_income === 0 &&

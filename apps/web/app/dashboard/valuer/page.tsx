@@ -23,6 +23,7 @@ import {
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { useAuth } from '@/stores/auth/useAuth'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 import {
   fmtBrl,
   fmtPct,
@@ -452,6 +453,44 @@ function MonyValuerContent() {
             </div>
           </div>
 
+          {/* EPIC-017 Wave 3: Visual Radar Opportunity Strip */}
+          {radar && radar.universe_count > 0 && (
+            <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <CircularProgressRing
+                  percentage={Math.round((radar.below_ceiling_count / Math.max(1, radar.universe_count)) * 100)}
+                  size={48}
+                  strokeWidth={5}
+                  color="#10b981"
+                  label={`${Math.round((radar.below_ceiling_count / Math.max(1, radar.universe_count)) * 100)}%`}
+                />
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    {radar.below_ceiling_count} de {radar.universe_count} ativos abaixo do Preço Teto
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    DY médio filtrado: <strong className="text-emerald-600 dark:text-emerald-400">{fmtPct(radar.avg_dy_matched)}</strong> · {radar.matched_count} ativo(s) exibidos
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {(radar.items || []).slice(0, 3).map((top) => (
+                  <button
+                    key={top.ticker}
+                    type="button"
+                    onClick={() => setDossierTicker(top.ticker)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/60 dark:bg-white/10 border border-white/60 dark:border-white/15 text-xs hover:bg-white/80 transition inline-flex items-center gap-1.5"
+                  >
+                    <span className="font-extrabold text-slate-900 dark:text-white">{top.ticker}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      Score {top.score}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Ranked Valuation Table */}
           {loading && !radar ? (
             <div className="h-96 glass-panel animate-pulse" />
@@ -513,9 +552,21 @@ function MonyValuerContent() {
                           {fmtBrl(a.consensus_price)}
                         </td>
                         <td className="p-3 text-center whitespace-nowrap">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${verdictBadgeClasses(a.verdict)}`}>
-                            {fmtPct(a.margin_of_safety_pct, true)} · {a.verdict_label}
-                          </span>
+                          <div className="inline-flex flex-col items-center gap-1 min-w-[116px]">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${verdictBadgeClasses(a.verdict)}`}>
+                              {fmtPct(a.margin_of_safety_pct, true)} · {a.verdict_label}
+                            </span>
+                            <div className="w-24 h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden" aria-hidden="true">
+                              <div
+                                className={`h-full rounded-full ${
+                                  a.margin_of_safety_pct >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(8, Math.abs(a.margin_of_safety_pct) * 2))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
                         </td>
                         <td className="p-3 text-right font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                           {fmtPct(a.dy_12m)}

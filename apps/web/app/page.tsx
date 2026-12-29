@@ -220,6 +220,53 @@ export default function Home() {
             <span className="inline-flex items-center gap-1.5"><Plug className="w-4 h-4 text-blue-500" /> Servidor MCP (Claude / ChatGPT)</span>
             <span className="inline-flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-amber-500" /> Notas SINACOR &amp; DARF B3</span>
           </div>
+
+          {/* EPIC-017 Wave 3: Visual Dashboard Hero Mockup */}
+          <div className="mt-4 max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-left pt-2">
+            <div className="glass-card p-4 border-emerald-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Dinheiro nos Bancos
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  Open Finance Live
+                </span>
+              </div>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                R$ 32.480,50
+              </p>
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                  Nubank · R$ 14.200
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                  Itaú · R$ 11.880
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                  Inter · R$ 6.400
+                </span>
+              </div>
+            </div>
+            <div className="glass-card p-4 border-rose-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                  Comprometido no Mês
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                  Sobra livre: 68%
+                </span>
+              </div>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                R$ 7.890,00
+              </p>
+              <div className="h-2 rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden mt-2">
+                <div className="h-full w-[32%] rounded-full bg-gradient-to-r from-rose-500 to-amber-500" />
+              </div>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Faturas em aberto + Contas fixas previstas
+              </p>
+            </div>
+          </div>
         </section>
 
         {/* 6 Superpowers Grid */}
