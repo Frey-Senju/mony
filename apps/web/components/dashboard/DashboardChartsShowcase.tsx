@@ -393,7 +393,7 @@ export function DashboardChartsShowcase({
               </p>
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
+            <ResponsiveContainer width="100%" height={260} minWidth={0}>
               <AreaChart
                 data={annualSeries}
                 onClick={(state) => {
@@ -476,7 +476,7 @@ export function DashboardChartsShowcase({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
               <div className="relative h-[230px]">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <PieChart>
                     <Pie
                       data={categoryBreakdown}
@@ -615,7 +615,7 @@ export function DashboardChartsShowcase({
                 </p>
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={230}>
+              <ResponsiveContainer width="100%" height={230} minWidth={0}>
                 <BarChart data={bankChartData} layout="vertical" margin={{ left: 8, right: 16 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" horizontal={false} />
                   <XAxis

@@ -214,7 +214,7 @@ export function Charts({
             </span>
           )}
         </div>
-        <ResponsiveContainer width="100%" height={280}>
+        <ResponsiveContainer width="100%" height={280} minWidth={0}>
           <LineChart data={monthlyTrendData}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
             <XAxis dataKey="month" stroke="#64748b" style={{ fontSize: '11px' }} />
@@ -253,7 +253,7 @@ export function Charts({
             </span>
           )}
         </div>
-        <ResponsiveContainer width="100%" height={280}>
+        <ResponsiveContainer width="100%" height={280} minWidth={0}>
           <BarChart data={monthlyTrendData}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
             <XAxis dataKey="month" stroke="#64748b" style={{ fontSize: '11px' }} />
@@ -281,7 +281,7 @@ export function Charts({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
             <div className="relative h-[220px]">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <PieChart>
                   <Pie
                     data={categoryBreakdownData}

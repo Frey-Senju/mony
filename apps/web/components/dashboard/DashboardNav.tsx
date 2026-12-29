@@ -134,8 +134,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     openfinance: 0,
   })
 
-  const fetchBadges = useCallback(async () => {
+  const lastBadgeFetchRef = React.useRef<number>(0)
+
+  const fetchBadges = useCallback(async (force = false) => {
     if (!token) return
+    const now = Date.now()
+    if (!force && now - lastBadgeFetchRef.current < 30000) return
+    lastBadgeFetchRef.current = now
     try {
       const [aiRes, recRes, ofRes] = await Promise.all([
         fetch(`${API_URL}/ai/suggestions?status=pending`, {

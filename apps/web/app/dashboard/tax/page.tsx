@@ -122,16 +122,22 @@ function TaxIrpfContent() {
   const [simLoading, setSimLoading] = useState(false)
   const [sinacorOpen, setSinacorOpen] = useState(false)
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadSummary = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/tax/irpf-summary?year=${year}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-      if (res.ok) setData(await res.json())
+      if (res.ok) {
+        setData(await res.json())
+        hasLoadedRef.current = true
+      }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, year])
 

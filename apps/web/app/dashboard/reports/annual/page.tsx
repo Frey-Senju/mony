@@ -82,10 +82,13 @@ function AnnualContent() {
   const [error, setError] = useState<string | null>(null)
   const [exportingXlsx, setExportingXlsx] = useState(false)
 
+  const hasLoadedRef = React.useRef(false)
+
   const fetchAnnual = useCallback(
     async (y: number) => {
       if (!token) return
-      setLoading(true)
+      const showLoading = !hasLoadedRef.current
+      if (showLoading) setLoading(true)
       setError(null)
       try {
         const r = await fetch(`${API_URL}/reports/annual-summary?year=${y}`, {
@@ -108,10 +111,11 @@ function AnnualContent() {
             net: toNumber(raw.totals?.net),
           },
         })
+        hasLoadedRef.current = true
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Erro ao buscar resumo anual')
       } finally {
-        setLoading(false)
+        if (showLoading) setLoading(false)
       }
     },
     [token]

@@ -128,9 +128,12 @@ function ProfileContent() {
     }
   }
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadProfile = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/auth/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -142,9 +145,10 @@ function ProfileContent() {
         setPhone(data.phone || '')
         setCurrency(data.preferred_currency || 'BRL')
         setTimezone(data.timezone || 'America/Sao_Paulo')
+        hasLoadedRef.current = true
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 

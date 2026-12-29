@@ -110,9 +110,12 @@ function CalendarContent() {
     }
   }
 
+  const hasLoadedRef = React.useRef(false)
+
   const fetchData = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(
         `${API_URL}/calendar/projection?days=${daysHorizon}&year=${year}&month=${month}`,
@@ -123,9 +126,10 @@ function CalendarContent() {
         setData(json)
         const todayCell = json.calendar_days.find((d) => d.is_today) || json.calendar_days[0] || null
         setSelectedDay(todayCell)
+        hasLoadedRef.current = true
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, daysHorizon, year, month])
 
@@ -373,12 +377,18 @@ function CalendarContent() {
                     </span>
                     <div className="space-y-0.5 text-[10px] leading-tight">
                       {d.total_in > 0 && (
-                        <p className="text-emerald-600 dark:text-emerald-400 font-semibold truncate money-value">
+                        <p
+                          title={`+${brl(d.total_in)}`}
+                          className="text-[10px] leading-tight text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap money-value"
+                        >
                           +{brl(d.total_in)}
                         </p>
                       )}
                       {d.total_out > 0 && (
-                        <p className="text-rose-600 dark:text-rose-400 font-semibold truncate money-value">
+                        <p
+                          title={`-${brl(d.total_out)}`}
+                          className="text-[10px] leading-tight text-rose-600 dark:text-rose-400 font-semibold whitespace-nowrap money-value"
+                        >
                           -{brl(d.total_out)}
                         </p>
                       )}

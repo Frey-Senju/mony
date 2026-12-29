@@ -97,6 +97,12 @@ function LancamentosContent() {
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => currentYearMonth())
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 180)
+    return () => window.clearTimeout(t)
+  }, [search])
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [accounts, setAccounts] = useState<Account[]>([])
   const [modalOpen, setModalOpen] = useState(false)
@@ -134,7 +140,7 @@ function LancamentosContent() {
   )
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     return transactions
       .filter((t) => typeFilter === 'all' || t.type === typeFilter)
       .filter(
@@ -146,7 +152,7 @@ function LancamentosContent() {
       )
       .slice()
       .sort((a, b) => (b.transaction_date || '').localeCompare(a.transaction_date || ''))
-  }, [transactions, search, typeFilter])
+  }, [transactions, debouncedSearch, typeFilter])
 
   const totalIn = visible
     .filter((t) => t.type === 'income')

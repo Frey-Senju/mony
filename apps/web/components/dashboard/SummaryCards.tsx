@@ -127,7 +127,7 @@ export function SummaryCards({
                 </p>
                 <div className="flex items-center gap-1.5 mt-2">
                   <p
-                    className={`text-2xl font-bold text-slate-900 dark:text-white truncate ${
+                    className={`text-xl xl:text-2xl font-bold text-slate-900 dark:text-white whitespace-nowrap ${
                       card.isMoney ? 'money-value' : ''
                     }`}
                   >

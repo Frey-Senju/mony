@@ -159,9 +159,12 @@ function CashflowContent() {
     }
   }, [workHours, baseSalary, emergencyMonths, investPct, customReserve])
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadCashflow = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [cfRes, acctRes] = await Promise.all([
         fetch(`${API_URL}/reports/cashflow?year=${year}`, {
@@ -173,13 +176,14 @@ function CashflowContent() {
       ])
       if (cfRes.ok) {
         setData(await cfRes.json())
+        hasLoadedRef.current = true
       }
       if (acctRes.ok) {
         const list = await acctRes.json()
         setAccounts(Array.isArray(list) ? list : list.items || [])
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, year])
 

@@ -141,9 +141,12 @@ function MonyValuerContent() {
     document.title = 'Mony Valuer · Preço Teto, Radar B3, Bola de Neve & Backtest'
   }, [])
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadRadar = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const qs = new URLSearchParams({
         preset,
@@ -161,12 +164,13 @@ function MonyValuerContent() {
       if (res.ok) {
         const d: RadarPayload = await res.json()
         setRadar(d)
+        hasLoadedRef.current = true
         if (preset === 'all' && !minDy && !maxPl && !maxPvp && !minRoe && !search.trim()) {
           setAllUniverse(d.items)
         }
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, preset, minDyBazin, minDy, maxPl, maxPvp, minRoe, search])
 

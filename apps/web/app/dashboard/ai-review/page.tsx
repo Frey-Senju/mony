@@ -57,9 +57,12 @@ function AIReviewContent() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
 
+  const hasLoadedRef = React.useRef(false)
+
   const load = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const qs = new URLSearchParams({ status: statusFilter })
       if (moduleFilter !== 'all') qs.set('module', moduleFilter)
@@ -71,9 +74,10 @@ function AIReviewContent() {
         setItems(data.items || [])
         setCountsByMod(data.counts_by_module || {})
         setTotalPending(data.total_pending || 0)
+        hasLoadedRef.current = true
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, moduleFilter, statusFilter])
 
