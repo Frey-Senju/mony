@@ -2606,3 +2606,269 @@ async def agent_open_finance_sync(
            action="open_finance_agent_sync", new_values=report)
     db.commit()
     return report
+
+
+# ---------------------------------------------------------------------------
+# Transaction category correction + category housekeeping (2026-12-29)
+#
+# The reconcile-apply approve path resolves category names through
+# _resolve_category, which CREATES the category when the name is unknown —
+# that is how classifier suggestions ("Alimentação", "Lazer") became real
+# categories on 2026-12-29. The endpoints below are the corrective
+# counterpart: they only ever reference categories that already exist,
+# never create one, and refuse to remove a category that is still in use.
+# ---------------------------------------------------------------------------
+
+
+def _find_existing_category(db: Session, uid: UUID, name: str) -> Optional[Category]:
+    """Normalized-name lookup among the user's live categories. Never creates."""
+    target = _normalize_text(name)
+    for cat in (
+        db.query(Category)
+        .filter(Category.user_id == uid, Category.deleted_at.is_(None))
+        .all()
+    ):
+        if _normalize_text(cat.name) == target:
+            return cat
+    return None
+
+
+@router.get("/categories")
+async def agent_categories(
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    require_scope(actor, "finance:read")
+    ensure_agent_schema(db)
+    uid = actor.user_id
+    counts: dict[UUID, int] = {}
+    for (cid,) in (
+        db.query(TransactionCategory.category_id)
+        .join(Transaction, Transaction.id == TransactionCategory.transaction_id)
+        .filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None))
+        .all()
+    ):
+        counts[cid] = counts.get(cid, 0) + 1
+    categories = (
+        db.query(Category)
+        .filter(Category.user_id == uid, Category.deleted_at.is_(None))
+        .order_by(Category.created_at.asc())
+        .all()
+    )
+    return {
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "categories": [
+            {
+                "id": str(c.id),
+                "name": c.name,
+                "slug": c.slug,
+                "is_system": bool(c.is_system),
+                "created_at": _iso(c.created_at),
+                "transaction_count": counts.get(c.id, 0),
+            }
+            for c in categories
+        ],
+    }
+
+
+class TxCategoryUpdateItem(BaseModel):
+    transaction_id: str
+    category_name: str = Field(min_length=1, max_length=100)
+
+
+class TxCategoryUpdateRequest(BaseModel):
+    source: str = Field(default="agent_tx_category_update", max_length=60)
+    reason: Optional[str] = Field(default=None, max_length=300)
+    items: list[TxCategoryUpdateItem] = Field(min_length=1, max_length=50)
+
+
+@router.post("/transactions/update-category")
+async def agent_update_transaction_category(
+    payload: TxCategoryUpdateRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    # Validate everything before touching anything: the batch is atomic.
+    tx_ids = [parse_uuid(item.transaction_id, "transaction_id") for item in payload.items]
+    if len(set(tx_ids)) != len(tx_ids):
+        raise HTTPException(status_code=400, detail="transaction_id duplicado no payload.")
+    resolved: list[tuple[Transaction, Category]] = []
+    for item, tx_id in zip(payload.items, tx_ids):
+        tx = (
+            db.query(Transaction)
+            .filter(Transaction.id == tx_id, Transaction.user_id == uid,
+                    Transaction.deleted_at.is_(None))
+            .first()
+        )
+        if tx is None:
+            raise HTTPException(status_code=404, detail=f"Transação não encontrada: {item.transaction_id}")
+        cat = _find_existing_category(db, uid, item.category_name)
+        if cat is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Categoria inexistente (nenhuma categoria é criada por este endpoint): {item.category_name}",
+            )
+        resolved.append((tx, cat))
+
+    cat_names = {
+        c.id: c.name
+        for c in db.query(Category).filter(Category.user_id == uid).all()
+    }
+    report: dict[str, Any] = {
+        "source": payload.source,
+        "reason": payload.reason,
+        "updated": 0,
+        "already_in_category": 0,
+        "results": [],
+    }
+    for tx, cat in resolved:
+        links = (
+            db.query(TransactionCategory)
+            .filter(TransactionCategory.transaction_id == tx.id)
+            .all()
+        )
+        before = [cat_names.get(link.category_id) for link in links]
+        if [link.category_id for link in links] == [cat.id]:
+            outcome = "already_in_category"
+            report["already_in_category"] += 1
+        else:
+            db.query(TransactionCategory).filter(
+                TransactionCategory.transaction_id == tx.id
+            ).delete(synchronize_session=False)
+            db.add(TransactionCategory(
+                transaction_id=tx.id, category_id=cat.id, percentage=Decimal("100")
+            ))
+            outcome = "updated"
+            report["updated"] += 1
+        result = {
+            "transaction_id": str(tx.id),
+            "description": tx.description,
+            "category_before": before,
+            "category_after": cat.name,
+            "outcome": outcome,
+        }
+        report["results"].append(result)
+        _audit(db, actor, entity_type="transaction", entity_id=tx.id,
+               action="transaction_update_category", new_values=result,
+               idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key,
+                      operation="transaction_update_category",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report
+
+
+class CategoryRemoveRequest(BaseModel):
+    category_id: Optional[str] = None
+    category_name: Optional[str] = Field(default=None, max_length=100)
+    reason: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.post("/categories/remove")
+async def agent_remove_category(
+    payload: CategoryRemoveRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key é obrigatório.")
+    uid = actor.user_id
+    payload_dict = payload.model_dump(mode="json")
+    payload_hash = _payload_hash(payload_dict)
+    replay = _idempotent_replay(db, actor, idempotency_key, payload_hash)
+    if replay is not None:
+        return replay
+
+    if not payload.category_id and not payload.category_name:
+        raise HTTPException(status_code=400, detail="Informe category_id ou category_name.")
+    category: Optional[Category] = None
+    if payload.category_id:
+        cid = parse_uuid(payload.category_id, "category_id")
+        category = (
+            db.query(Category)
+            .filter(Category.id == cid, Category.user_id == uid)
+            .first()
+        )
+    else:
+        target = _normalize_text(payload.category_name or "")
+        for cat in db.query(Category).filter(Category.user_id == uid).all():
+            if _normalize_text(cat.name) == target:
+                category = cat
+                break
+    if category is None:
+        raise HTTPException(status_code=404, detail="Categoria não encontrada.")
+
+    base = {
+        "category": {
+            "id": str(category.id), "name": category.name,
+            "created_at": _iso(category.created_at),
+            "is_system": bool(category.is_system),
+        },
+        "reason": payload.reason,
+    }
+    if category.deleted_at is not None:
+        report = {**base, "outcome": "already_removed"}
+        _record_operation(db, actor, key=idempotency_key, operation="category_remove",
+                          payload_hash=payload_hash, result=report)
+        db.commit()
+        return report
+
+    if category.is_system:
+        raise HTTPException(status_code=409, detail="Categoria de sistema não pode ser removida.")
+    active_links = (
+        db.query(TransactionCategory)
+        .join(Transaction, Transaction.id == TransactionCategory.transaction_id)
+        .filter(TransactionCategory.category_id == category.id,
+                Transaction.deleted_at.is_(None))
+        .count()
+    )
+    if active_links:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Categoria ainda tem {active_links} transação(ões) ativa(s); nada removido.",
+        )
+    limits = (
+        db.query(SpendingLimit)
+        .filter(SpendingLimit.user_id == uid, SpendingLimit.category_id == category.id)
+        .count()
+    )
+    if limits:
+        raise HTTPException(status_code=409, detail="Categoria é usada por limite(s) de gastos; nada removido.")
+    children = (
+        db.query(Category)
+        .filter(Category.user_id == uid, Category.parent_id == category.id,
+                Category.deleted_at.is_(None))
+        .count()
+    )
+    if children:
+        raise HTTPException(status_code=409, detail="Categoria tem subcategorias ativas; nada removido.")
+    budgets = [
+        b for b in db.query(Budget).filter(Budget.user_id == uid).all()
+        if _normalize_text(b.category) == _normalize_text(category.name)
+    ]
+    if budgets:
+        raise HTTPException(status_code=409, detail="Categoria é usada por orçamento(s); nada removido.")
+
+    category.deleted_at = datetime.utcnow()
+    report = {**base, "outcome": "removed"}
+    _audit(db, actor, entity_type="category", entity_id=category.id,
+           action="category_remove", new_values=report, idempotency_key=idempotency_key)
+    _record_operation(db, actor, key=idempotency_key, operation="category_remove",
+                      payload_hash=payload_hash, result=report)
+    db.commit()
+    return report

@@ -13,8 +13,10 @@ from fastapi.testclient import TestClient
 from database.models import (
     AgentProposal,
     AuditLog,
+    Category,
     OFPendingTransaction,
     Transaction,
+    TransactionCategory,
     TransactionType,
     User,
 )
@@ -670,3 +672,140 @@ def test_agent_open_finance_investments_diagnosis(client: TestClient, db_session
         ).status_code
         == 403
     )
+
+
+def _make_category(db_session, user_id, name, is_system=False):
+    existing = (
+        db_session.query(Category)
+        .filter(Category.user_id == user_id, Category.name == name, Category.deleted_at.is_(None))
+        .first()
+    )
+    if existing is not None:
+        if is_system:
+            existing.is_system = True
+            db_session.flush()
+        return existing
+    cat = Category(id=uuid4(), user_id=user_id, name=name, slug=name.lower().replace(" ", "-"),
+                   is_system=is_system)
+    db_session.add(cat)
+    db_session.flush()
+    return cat
+
+
+def _make_tx_with_category(db_session, user_id, account_id, description, category):
+    tx = Transaction(
+        id=uuid4(), user_id=user_id, account_id=account_id,
+        type=TransactionType.EXPENSE, amount=Decimal("10.00"),
+        description=description, transaction_date=date(2026, 12, 29),
+        statement_month="2026-12",
+    )
+    db_session.add(tx)
+    db_session.flush()
+    db_session.add(TransactionCategory(transaction_id=tx.id, category_id=category.id,
+                                       percentage=Decimal("100")))
+    db_session.commit()
+    return tx
+
+
+def test_agent_update_transaction_category(client: TestClient, db_session):
+    headers = _auth(client, "agent_txcat@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "Bradesco", "type": "checking", "balance": 1000})
+    assert acc.status_code == 201
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_txcat@example.com").first()
+    outros = _make_category(db_session, user.id, "Outros")
+    casa = _make_category(db_session, user.id, "Casa")
+    db_session.commit()
+    tx = _make_tx_with_category(db_session, user.id, account_id, "PIX MAIARA", outros)
+
+    key = _make_key(client, headers, AGENT_SCOPES + ["mirror:write"])
+    payload = {"source": "test", "reason": "correcao do usuario", "items": [
+        {"transaction_id": str(tx.id), "category_name": "Casa"},
+    ]}
+    agent = {"Authorization": f"Bearer {key}", "Idempotency-Key": "txcat-1"}
+    r = client.post("/agent/v1/transactions/update-category", headers=agent, json=payload)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["updated"] == 1 and body["already_in_category"] == 0
+    assert body["results"][0]["category_before"] == ["Outros"]
+    assert body["results"][0]["category_after"] == "Casa"
+    links = db_session.query(TransactionCategory).filter(TransactionCategory.transaction_id == tx.id).all()
+    assert [link.category_id for link in links] == [casa.id]
+
+    # Replay with the same key returns the stored result.
+    replay = client.post("/agent/v1/transactions/update-category", headers=agent, json=payload)
+    assert replay.json()["idempotent_replay"] is True
+
+    # Fresh key: already in the target category, no change.
+    again = client.post("/agent/v1/transactions/update-category",
+                        headers={"Authorization": f"Bearer {key}", "Idempotency-Key": "txcat-2"},
+                        json=payload)
+    assert again.json()["already_in_category"] == 1
+
+    # Unknown category -> 404 and NO category is created by this endpoint.
+    before = db_session.query(Category).count()
+    missing = client.post("/agent/v1/transactions/update-category",
+                          headers={"Authorization": f"Bearer {key}", "Idempotency-Key": "txcat-3"},
+                          json={"items": [{"transaction_id": str(tx.id), "category_name": "NaoExiste"}]})
+    assert missing.status_code == 404
+    assert db_session.query(Category).count() == before
+
+    # Missing idempotency key -> 400; read-only key -> 403.
+    no_key = client.post("/agent/v1/transactions/update-category",
+                         headers={"Authorization": f"Bearer {key}"}, json=payload)
+    assert no_key.status_code == 400
+    partial = _make_key(client, headers, ["finance:read"], name="PartialTxCat")
+    denied = client.post("/agent/v1/transactions/update-category",
+                         headers={"Authorization": f"Bearer {partial}", "Idempotency-Key": "txcat-4"},
+                         json=payload)
+    assert denied.status_code == 403
+
+
+def test_agent_categories_listing_and_remove_guards(client: TestClient, db_session):
+    headers = _auth(client, "agent_catremove@example.com")
+    acc = client.post("/accounts", headers=headers, json={"name": "Conta", "type": "checking", "balance": 0})
+    assert acc.status_code == 201
+    account_id = UUID(acc.json()["id"])
+    user = db_session.query(User).filter(User.email == "agent_catremove@example.com").first()
+    used = _make_category(db_session, user.id, "Alimentação")
+    _make_category(db_session, user.id, "Lazer")
+    empty = _make_category(db_session, user.id, "Temporaria")
+    system = _make_category(db_session, user.id, "Sistema", is_system=True)
+    db_session.commit()
+    _make_tx_with_category(db_session, user.id, account_id, "BURGER KING", used)
+
+    key = _make_key(client, headers, AGENT_SCOPES + ["mirror:write"])
+    agent = {"Authorization": f"Bearer {key}"}
+
+    listing = client.get("/agent/v1/categories", headers=agent)
+    assert listing.status_code == 200, listing.text
+    by_name = {c["name"]: c for c in listing.json()["categories"]}
+    assert by_name["Alimentação"]["transaction_count"] == 1
+    assert by_name["Lazer"]["transaction_count"] == 0
+    assert by_name["Lazer"]["created_at"] is not None
+
+    # Category still in use -> 409, nothing removed.
+    in_use = client.post("/agent/v1/categories/remove",
+                         headers={**agent, "Idempotency-Key": "catrm-1"},
+                         json={"category_name": "Alimentação", "reason": "teste"})
+    assert in_use.status_code == 409
+    assert db_session.query(Category).filter(Category.id == used.id, Category.deleted_at.is_(None)).count() == 1
+
+    # System category -> 409.
+    sys_r = client.post("/agent/v1/categories/remove",
+                        headers={**agent, "Idempotency-Key": "catrm-2"},
+                        json={"category_name": "Sistema"})
+    assert sys_r.status_code == 409
+
+    # Empty category -> removed (soft delete); fresh-key retry -> already_removed.
+    removed = client.post("/agent/v1/categories/remove",
+                          headers={**agent, "Idempotency-Key": "catrm-3"},
+                          json={"category_name": "Temporaria", "reason": "criada por engano"})
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["outcome"] == "removed"
+    db_session.expire_all()
+    assert db_session.query(Category).filter(Category.id == empty.id, Category.deleted_at.isnot(None)).count() == 1
+    again = client.post("/agent/v1/categories/remove",
+                        headers={**agent, "Idempotency-Key": "catrm-4"},
+                        json={"category_name": "Temporaria"})
+    assert again.json()["outcome"] == "already_removed"
