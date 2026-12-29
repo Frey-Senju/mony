@@ -29,6 +29,7 @@ import { useAuth } from '@/stores/auth/useAuth'
 import { AISuggestionsBanner } from '@/components/ai/AISuggestionsBanner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { CardChipSvg, CircularProgressRing } from '@/components/ui/VisualPrimitives'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -541,10 +542,13 @@ function CardsContent() {
                       className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-white/15 blur-2xl"
                     />
                     <div className="relative flex items-center justify-between gap-1">
-                      <span className="text-xs uppercase tracking-widest opacity-85 font-semibold">
-                        {card.brand}
-                      </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <CardChipSvg className="w-8 h-6" />
+                        <span className="text-xs uppercase tracking-widest opacity-85 font-semibold">
+                          {card.brand}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
                         {card.external_account_id && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur-sm">
                             Open Finance
@@ -555,6 +559,14 @@ function CardsContent() {
                             ✨ Melhor dia!
                           </span>
                         )}
+                        <CircularProgressRing
+                          percentage={card.usage_pct}
+                          size={34}
+                          strokeWidth={3.5}
+                          color={card.usage_pct >= 85 ? '#FB7185' : card.usage_pct >= 60 ? '#FBBF24' : '#34D399'}
+                          trackClassName="text-white/20"
+                          label={<span className="text-[9px] text-white font-bold">{Math.round(card.usage_pct)}%</span>}
+                        />
                       </div>
                     </div>
                     <p className="relative text-lg font-extrabold mt-4 tracking-tight">{card.name}</p>

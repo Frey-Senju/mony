@@ -313,43 +313,66 @@ function LancamentosContent() {
         </div>
       </div>
 
-      {/* Resumo do mês — faixa única integrada, sem cartões separados */}
+      {/* Resumo do mês — faixa única integrada + barra visual proporcional */}
       <div
-        className="glass-card px-4 sm:px-5 py-3 flex items-center justify-between gap-3 overflow-x-auto"
+        className="glass-card px-4 sm:px-5 py-3 space-y-2.5"
         aria-label="Resumo do mês"
       >
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Entradas
-          </p>
-          <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 money-value whitespace-nowrap">
-            {brl(totalIn)}
-          </p>
+        <div className="flex items-center justify-between gap-3 overflow-x-auto">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Entradas
+            </p>
+            <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 money-value whitespace-nowrap">
+              {brl(totalIn)}
+            </p>
+          </div>
+          <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Saídas
+            </p>
+            <p className="text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 money-value whitespace-nowrap">
+              {brl(totalOut)}
+            </p>
+          </div>
+          <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 text-right">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Sobra
+            </p>
+            <p
+              className={`text-base sm:text-lg font-bold money-value whitespace-nowrap ${
+                totalIn - totalOut >= 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {brl(totalIn - totalOut)}
+            </p>
+          </div>
         </div>
-        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Saídas
-          </p>
-          <p className="text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 money-value whitespace-nowrap">
-            {brl(totalOut)}
-          </p>
-        </div>
-        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
-        <div className="min-w-0 text-right">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Sobra
-          </p>
-          <p
-            className={`text-base sm:text-lg font-bold money-value whitespace-nowrap ${
-              totalIn - totalOut >= 0
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : 'text-rose-700 dark:text-rose-300'
-            }`}
-          >
-            {brl(totalIn - totalOut)}
-          </p>
-        </div>
+        {(totalIn > 0 || totalOut > 0) && (() => {
+          const sum = totalIn + totalOut
+          const inPct = Math.round((totalIn / sum) * 100)
+          const outPct = 100 - inPct
+          return (
+            <div className="flex h-2 w-full rounded-full overflow-hidden bg-slate-200/70 dark:bg-white/10 gap-0.5" aria-hidden="true">
+              {inPct > 0 && (
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                  style={{ width: `${inPct}%` }}
+                />
+              )}
+              {outPct > 0 && (
+                <div
+                  className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500"
+                  style={{ width: `${outPct}%` }}
+                />
+              )}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Lista agrupada por dia — painel único contínuo */}

@@ -372,9 +372,27 @@ function CalendarContent() {
                         : 'border-slate-200/70 dark:border-white/10 hover:bg-white/50 dark:hover:bg-white/5'
                     }`}
                   >
-                    <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
-                      {d.day}
-                    </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                        {d.day}
+                      </span>
+                      {d.events.length > 0 && (
+                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                          {d.events.slice(0, 3).map((ev, idx) => (
+                            <span
+                              key={idx}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                ev.kind === 'card_due'
+                                  ? 'bg-rose-500'
+                                  : ev.kind === 'dividend'
+                                    ? 'bg-emerald-500'
+                                    : 'bg-blue-500'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                      )}
+                    </div>
                     <div className="space-y-0.5 text-[10px] leading-tight">
                       {d.total_in > 0 && (
                         <p

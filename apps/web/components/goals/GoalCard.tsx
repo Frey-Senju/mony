@@ -3,6 +3,7 @@
 import React from 'react'
 import { Pencil, Trash2, PlusCircle, Trophy, Calendar } from 'lucide-react'
 import type { Goal } from '@/hooks/useGoals'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 
 interface GoalCardProps {
   goal: Goal
@@ -43,20 +44,31 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
       }`}
     >
       <div className="flex items-start justify-between gap-2 mb-3.5">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {isAchieved && (
-              <span className="w-7 h-7 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Trophy className="w-4 h-4" aria-hidden="true" />
-              </span>
-            )}
-            <p className="font-bold text-slate-900 dark:text-white truncate">{goal.name}</p>
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className="shrink-0" aria-hidden="true">
+            <CircularProgressRing
+              percentage={pct}
+              size={50}
+              strokeWidth={5.5}
+              color={isAchieved ? '#10B981' : '#0071E3'}
+              label={isAchieved ? '✓' : `${Math.round(pct)}%`}
+            />
           </div>
-          {goal.description && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              {goal.description}
-            </p>
-          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              {isAchieved && (
+                <span className="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              )}
+              <p className="font-bold text-slate-900 dark:text-white truncate">{goal.name}</p>
+            </div>
+            {goal.description && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {goal.description}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {!isAchieved && (

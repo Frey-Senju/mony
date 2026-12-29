@@ -3,6 +3,7 @@
 import React from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { Budget } from '@/hooks/useBudgets'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 
 interface BudgetCardProps {
   budget: Budget
@@ -57,6 +58,15 @@ export function BudgetCard({
   const remaining = limit - spent
   const daysLeft = getDaysRemainingInMonth()
   const dailySafe = remaining > 0 ? remaining / daysLeft : 0
+  const now = new Date()
+  const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const monthElapsedPct = Math.min(100, Math.max(4, Math.round((now.getDate() / totalDaysInMonth) * 100)))
+  const ringColor =
+    budget.alert_level === 'exceeded'
+      ? '#F43F5E'
+      : budget.alert_level === 'warning'
+        ? '#F59E0B'
+        : '#10B981'
 
   return (
     <div className={`glass-card p-5 border ${color.border} transition-all hover:shadow-lg`}>
@@ -90,6 +100,15 @@ export function BudgetCard({
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <div className="hidden sm:block mr-1" aria-hidden="true">
+            <CircularProgressRing
+              percentage={pct}
+              size={44}
+              strokeWidth={5}
+              color={ringColor}
+              label={`${Math.round(pct)}%`}
+            />
+          </div>
           <button
             type="button"
             onClick={() => onEdit(budget)}
@@ -110,7 +129,7 @@ export function BudgetCard({
       </div>
 
       <div
-        className="w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden"
+        className="relative w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-visible"
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -120,6 +139,12 @@ export function BudgetCard({
         <div
           className={`${color.bar} h-full rounded-full transition-all duration-500 ease-out`}
           style={{ width: `${pct}%` }}
+        />
+        <span
+          aria-hidden="true"
+          title={`Ritmo do mês: ${monthElapsedPct}% do mês decorrido`}
+          className="absolute -top-0.5 w-0.5 h-3.5 rounded-full bg-slate-900/60 dark:bg-white/80 pointer-events-none"
+          style={{ left: `${monthElapsedPct}%` }}
         />
       </div>
 

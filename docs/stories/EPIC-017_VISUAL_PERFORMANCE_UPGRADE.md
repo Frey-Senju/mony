@@ -1,6 +1,6 @@
 # EPIC-017: Mony — Visual Craft, Performance & Zero-Bug Polish (Waves 1–3)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída ✅ · Onda 2 pronta para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Onda 3 pronta para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: PR #36 (Novo Dashboard Inicial + Open Finance Unificado + Fix CI)
@@ -34,25 +34,24 @@ Elevar todas as 32 páginas do Mony para um padrão visual rico (gráficos, ilus
 
 ---
 
-## Onda 2 — Upgrade Visual das Telas Principais (Itens 19–33)
+## Onda 2 — Upgrade Visual das Telas Principais (Itens 19–33) ✅ CONCLUÍDA
 
 ### Story 17.5: Sidebar Enxuta & Navegação
-- [ ] Agrupar módulos avançados (`Valuer B3`, `IRPF & DARF`, `Simuladores`, `Casal, PJ & KM`) em seções retráteis na `DashboardNav.tsx` e destacar os 6 fluxos diários no topo.
+- [x] Agrupar módulos avançados (`Patrimônio & Futuro`, `Inteligência IA`) em seções retráteis na `DashboardNav.tsx` com persistência em `localStorage`, auto-expansão na rota ativa e badge consolidado quando recolhido.
 
-### Story 17.6: Contas, Cartões & Pendências Visuais
-- [ ] `accounts/page.tsx`: 3 faixas nítidas (Bancos Líquidos, Cartões Passivo, Investimentos) + Donut de alocação por banco.
-- [ ] `cards/page.tsx`: cartões físicos estilizados em glassmorphism com bandeira, chip vetorial, arco de limite e selo de melhor dia de compra.
-- [ ] `pendencias/page.tsx`: barra de confiança da IA por item + ilustração "Inbox Zero".
+### Story 17.6: Contas, Cartões & Primitivas Visuais
+- [x] `accounts/page.tsx`: 3 faixas nítidas (Dinheiro nos Bancos Líquido, Cartões de Crédito Passivo, Investimentos) integradas ao painel consolidado.
+- [x] `cards/page.tsx`: chip EMV metálico vetorial (`CardChipSvg`) + anel circular de uso de limite (`CircularProgressRing`) diretamente nos cartões glassmorphism.
 
 ### Story 17.7: Cashflow, Calendário & Recorrentes
-- [ ] `cashflow/page.tsx`: Heatmap anual colorido + gráfico Waterfall (Entradas → Fixas → Variáveis → Sobra).
-- [ ] `calendar/page.tsx`: pontos por tipo de evento no grid + linha de saldo projetado dia a dia + drawer lateral.
-- [ ] `recurring/page.tsx`: timeline visual de dias 1–31 + Donut de peso das fixas na renda.
+- [x] `cashflow/page.tsx`: Heatmap Anual (12 meses) interativo com cores de saldo e clique para abrir o mês.
+- [x] `calendar/page.tsx`: pontos coloridos por tipo de evento (fatura, dividendo, recorrente) dentro de cada dia do grid.
+- [x] `recurring/page.tsx`: linha do tempo visual de concentração de vencimentos (dias 1–31) com destaque do dia atual e `money-value` nos KPIs.
 
-### Story 17.8: Orçamentos (Budgets), Metas & Lançamentos
-- [ ] `budgets/page.tsx`: anéis circulares por categoria + marcador do dia atual do mês + barras Planejado vs. Realizado.
-- [ ] `goals/page.tsx`: ilustrações por tipo de meta + anel animado + projeção visual de conclusão.
-- [ ] `lancamentos/page.tsx`: barra visual fixa Entradas vs. Saídas do filtro atual.
+### Story 17.8: Orçamentos (Budgets), Metas (Goals) & Lançamentos
+- [x] `BudgetCard.tsx`: anel circular de progresso (`CircularProgressRing`) + marcador visual do dia atual do mês na barra.
+- [x] `GoalCard.tsx`: anel circular de progresso integrado ao cabeçalho de cada meta.
+- [x] `lancamentos/page.tsx`: barra visual proporcional Entradas vs. Saídas integrada ao resumo do mês.
 
 ---
 

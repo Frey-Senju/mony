@@ -438,7 +438,7 @@ function RecurringContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="glass-card p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Receitas Fixas / mês</p>
-          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 money-value">
             {formatBRL(summary.monthly_fixed_income)}
           </p>
         </div>
@@ -453,7 +453,7 @@ function RecurringContent() {
         </div>
         <div className="glass-card p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Fixo Previsto</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 money-value">
             {formatBRL(summary.monthly_fixed_net)}
           </p>
         </div>
@@ -464,6 +464,78 @@ function RecurringContent() {
           </p>
         </div>
       </div>
+
+      {/* EPIC-017 Wave 2: 1-31 Month Due-Date Concentration Timeline */}
+      {!loading && rules.length > 0 && (() => {
+        const todayDay = new Date().getDate()
+        const byDay = new Map<number, { out: number; inc: number; count: number }>()
+        for (const r of rules) {
+          if (!r.is_active) continue
+          const d = Math.max(1, Math.min(31, Number(r.day_of_month) || 1))
+          const prev = byDay.get(d) || { out: 0, inc: 0, count: 0 }
+          if (r.type === 'income') prev.inc += Number(r.amount || 0)
+          else prev.out += Number(r.amount || 0)
+          prev.count += 1
+          byDay.set(d, prev)
+        }
+        const maxDayAmt = Math.max(
+          ...Array.from(byDay.values()).map((v) => Math.max(v.out, v.inc)),
+          1
+        )
+        return (
+          <section className="glass-card p-4 space-y-2.5" aria-label="Linha do tempo de vencimentos do mês">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800 dark:text-slate-100">
+                Linha do Tempo de Vencimentos (Dias 1–31)
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Hoje: dia {todayDay}
+              </span>
+            </div>
+            <div className="grid grid-cols-31 gap-1 items-end h-14 pt-2" style={{ gridTemplateColumns: 'repeat(31, minmax(0, 1fr))' }}>
+              {Array.from({ length: 31 }, (_, idx) => {
+                const day = idx + 1
+                const info = byDay.get(day)
+                const isToday = day === todayDay
+                const heightPct = info
+                  ? Math.max(18, Math.round((Math.max(info.out, info.inc) / maxDayAmt) * 100))
+                  : 8
+                const barTone = !info
+                  ? 'bg-slate-200/70 dark:bg-white/10'
+                  : info.out > 0 && info.inc > 0
+                    ? 'bg-indigo-500'
+                    : info.inc > 0
+                      ? 'bg-emerald-500'
+                      : 'bg-rose-500'
+                return (
+                  <div
+                    key={day}
+                    title={
+                      info
+                        ? `Dia ${day}: ${info.count} conta(s)${info.out > 0 ? ` · Saídas ${formatBRL(info.out)}` : ''}${info.inc > 0 ? ` · Entradas ${formatBRL(info.inc)}` : ''}`
+                        : `Dia ${day}: sem vencimentos`
+                    }
+                    className="flex flex-col items-center justify-end h-full gap-0.5"
+                  >
+                    <div
+                      className={`w-full rounded-t-sm transition-all ${barTone} ${
+                        isToday ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900' : ''
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-400 tabular-nums">
+              <span>Dia 1</span>
+              <span>Dia 10</span>
+              <span>Dia 20</span>
+              <span>Dia 31</span>
+            </div>
+          </section>
+        )
+      })()}
 
       {/* Quick Filter Pills */}
       {!loading && rules.length > 0 && (
