@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CreditCard, Calendar, Sparkles, ChevronRight } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -53,6 +53,7 @@ export function InstallmentForecast({
   const [data, setData] = useState<ProjectionPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [focusedMonth, setFocusedMonth] = useState<string>(startMonth)
+  const hasLoadedRef = useRef(false)
 
   useEffect(() => {
     setFocusedMonth(startMonth)
@@ -61,7 +62,8 @@ export function InstallmentForecast({
   useEffect(() => {
     if (!token) return
     let active = true
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     fetch(
       `${API_URL}/transactions/installments/projection?start_month=${encodeURIComponent(startMonth)}&months=6`,
       { headers: { Authorization: `Bearer ${token}` } }
@@ -70,10 +72,11 @@ export function InstallmentForecast({
       .then((payload: ProjectionPayload | null) => {
         if (!active) return
         setData(payload)
+        hasLoadedRef.current = true
       })
       .catch(() => undefined)
       .finally(() => {
-        if (active) setLoading(false)
+        if (active && showLoading) setLoading(false)
       })
     return () => {
       active = false

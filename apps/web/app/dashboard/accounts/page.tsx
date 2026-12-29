@@ -105,10 +105,12 @@ function AccountsContent() {
 
   // Open Finance & AI Audit summary
   const [audit, setAudit] = useState<AccountsAudit | null>(null)
+  const hasLoadedRef = React.useRef(false)
 
   const fetchAccounts = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const res = await fetch(`${API_URL}/accounts`, {
@@ -117,10 +119,11 @@ function AccountsContent() {
       if (!res.ok) throw new Error('Falha ao carregar contas')
       const data = await res.json()
       setAccounts(Array.isArray(data) ? data : data.items ?? [])
+      hasLoadedRef.current = true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao buscar contas')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
     // The AI audit is auxiliary: its failure must never blank the accounts list.
     try {

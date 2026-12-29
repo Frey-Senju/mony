@@ -138,6 +138,7 @@ function DashboardContent() {
 
   const [accounts, setAccounts] = useState<DashboardAccount[]>([])
   const [accountsLoading, setAccountsLoading] = useState(false)
+  const hasLoadedAccountsRef = useRef(false)
   const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([])
   const [creditCards, setCreditCards] = useState<CreditCardSummaryItem[]>([])
   const [recurringRules, setRecurringRules] = useState<RecurringRuleItem[]>([])
@@ -249,7 +250,8 @@ function DashboardContent() {
 
   const fetchAccounts = useCallback(async () => {
     if (!accessToken) return
-    setAccountsLoading(true)
+    const showLoading = !hasLoadedAccountsRef.current
+    if (showLoading) setAccountsLoading(true)
     try {
       const response = await fetch(`${API_URL}/accounts`, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -257,11 +259,12 @@ function DashboardContent() {
       if (response.ok) {
         const data = await response.json()
         setAccounts(Array.isArray(data) ? data : data.items || [])
+        hasLoadedAccountsRef.current = true
       }
     } catch (error) {
       console.error('Failed to fetch accounts:', error)
     } finally {
-      setAccountsLoading(false)
+      if (showLoading) setAccountsLoading(false)
     }
   }, [accessToken])
 
@@ -406,7 +409,7 @@ function DashboardContent() {
 
   useEffect(() => {
     const onImported = () => {
-      fetchTransactions(buildApiFilters(), 0, 1000)
+      fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
       fetchAccounts()
       setRefreshKey((k) => k + 1)
     }
@@ -504,7 +507,7 @@ function DashboardContent() {
       setIsModalOpen(false)
       setSelectedTransaction(undefined)
       setRefreshKey((k) => k + 1)
-      await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+      await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
     } catch (error) {
       console.error('Failed to save transaction:', error)
       throw error
@@ -554,7 +557,7 @@ function DashboardContent() {
                     is_reconciled: deletedTx.is_reconciled,
                   })
                   setRefreshKey((k) => k + 1)
-                  await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+                  await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
                   dispatchToast(`"${deletedTx.description}" restaurado!`, 'success')
                 } catch {
                   dispatchToast('Não foi possível desfazer a exclusão.', 'error')
@@ -591,7 +594,7 @@ function DashboardContent() {
       setBulkCatModalOpen(false)
       setSelectedIds(new Set())
       dispatchToast('Categoria atualizada em lote!', 'success')
-      await fetchTransactions(buildApiFilters(), 0, 1000)
+      await fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
     } catch (error) {
       console.error('Failed to bulk categorize:', error)
     } finally {
@@ -620,7 +623,7 @@ function DashboardContent() {
       setSelectedIds(new Set())
       setRefreshKey((k) => k + 1)
       dispatchToast(`${count} lançamento(s) movido(s) para ${bulkMonthValue}!`, 'success')
-      await fetchTransactions(buildApiFilters(), 0, 1000)
+      await fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
     } catch (err) {
       dispatchToast(err instanceof Error ? err.message : 'Erro ao mover mês', 'error')
     } finally {
@@ -1048,7 +1051,7 @@ function DashboardContent() {
               transactions={transactions}
               accounts={accounts}
               categories={categories}
-              loading={loading}
+              loading={loading && transactions.length === 0}
               defaultMonth={selectedMonth}
               exportFilename={`mony-${selectedMonth}.csv`}
               externalCategoryFilter={chartCategoryFilter}
@@ -1056,7 +1059,7 @@ function DashboardContent() {
               onRefresh={async () => {
                 setRefreshKey((k) => k + 1)
                 await Promise.all([
-                  fetchTransactions(buildApiFilters(), 0, 1000),
+                  fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }),
                   fetchAccounts(),
                   fetchCategories(),
                 ])
@@ -1171,7 +1174,7 @@ function DashboardContent() {
           onSaved={async () => {
             setRefreshKey((k) => k + 1)
             dispatchToast('Transação atualizada com sucesso!', 'success')
-            await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+            await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
           }}
         />
       ) : (

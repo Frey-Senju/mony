@@ -99,9 +99,12 @@ function RulesContent() {
     apply_now: true,
   })
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadRules = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/rules`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -111,10 +114,11 @@ function RulesContent() {
       setRules(data.rules || [])
       setPresets(data.presets || [])
       setSummary(data.summary || null)
+      hasLoadedRef.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar regras')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 

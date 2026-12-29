@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Calendar, CreditCard, Repeat, Coins, ChevronRight } from 'lucide-react'
 
@@ -22,11 +22,13 @@ function brl(v: number): string {
 export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const [events, setEvents] = useState<UpcomingEvent[]>([])
   const [loading, setLoading] = useState(false)
+  const hasLoadedRef = useRef(false)
 
   useEffect(() => {
     if (!token) return
     let active = true
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     const now = new Date()
     fetch(
       `${API_URL}/calendar/projection?days=7&year=${now.getFullYear()}&month=${now.getMonth() + 1}`,
@@ -46,10 +48,11 @@ export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; ref
           }
         }
         setEvents(list.slice(0, 6))
+        hasLoadedRef.current = true
       })
       .catch(() => undefined)
       .finally(() => {
-        if (active) setLoading(false)
+        if (active && showLoading) setLoading(false)
       })
     return () => {
       active = false

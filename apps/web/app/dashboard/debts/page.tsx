@@ -139,9 +139,12 @@ function DebtsContent() {
     amortization_system: 'price',
   })
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadAll = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const headers = { Authorization: `Bearer ${token}` }
       const [dRes, nwRes, gamRes] = await Promise.all([
@@ -153,6 +156,7 @@ function DebtsContent() {
         const d = await dRes.json()
         setDebts(d.items || [])
         setSummary(d.summary || { total_balance: 0, total_monthly_payment: 0, weighted_monthly_rate: 0, active_count: 0 })
+        hasLoadedRef.current = true
       }
       if (nwRes.ok) {
         setNetWorth(await nwRes.json())
@@ -162,7 +166,7 @@ function DebtsContent() {
         if (g?.debt_free) setDebtFreeInfo(g.debt_free)
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 

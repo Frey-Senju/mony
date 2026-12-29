@@ -134,9 +134,12 @@ function RecurringContent() {
     day_of_month: 5,
   })
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadData = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [recRes, acctRes] = await Promise.all([
         fetch(`${API_URL}/recurring`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -147,12 +150,13 @@ function RecurringContent() {
         setRules(d.items || [])
         setSummary(d.summary)
         setCurrentMonth(d.month || '')
+        hasLoadedRef.current = true
       }
       if (acctRes.ok) {
         const aData = await acctRes.json()
         const list: AccountOption[] = Array.isArray(aData) ? aData : aData.items || []
         setAccounts(list)
-        if (list.length > 0 && !form.account_id) {
+        if (list.length > 0) {
           const def = list.find((a) => a.is_default) || list[0]
           setForm((prev) => ({ ...prev, account_id: prev.account_id || def.id }))
         }
@@ -160,9 +164,9 @@ function RecurringContent() {
     } catch {
       setError('Erro ao carregar recorrências.')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
-  }, [token, form.account_id])
+  }, [token])
 
   useEffect(() => {
     loadData()

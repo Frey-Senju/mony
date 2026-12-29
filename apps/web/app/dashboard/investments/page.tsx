@@ -215,10 +215,12 @@ function InvestmentsContent() {
   })
 
   const [submitting, setSubmitting] = useState(false)
+  const hasLoadedRef = React.useRef(false)
 
   const loadAll = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [pRes, tRes, dRes, vRes] = await Promise.all([
         fetch(`${API_URL}/investments/portfolio`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -226,7 +228,10 @@ function InvestmentsContent() {
         fetch(`${API_URL}/investments/dividends`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_URL}/valuer/portfolio-valuation`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
       ])
-      if (pRes.ok) setPortfolio(await pRes.json())
+      if (pRes.ok) {
+        setPortfolio(await pRes.json())
+        hasLoadedRef.current = true
+      }
       if (tRes.ok) setTrades(await tRes.json())
       if (dRes.ok) setDividends(await dRes.json())
       if (vRes?.ok) {
@@ -236,7 +241,7 @@ function InvestmentsContent() {
     } catch {
       setError('Falha ao carregar carteira de investimentos.')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 

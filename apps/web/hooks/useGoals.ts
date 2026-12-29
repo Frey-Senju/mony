@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   fetchGoals,
   createGoal,
@@ -18,6 +18,7 @@ export function useGoals(token?: string) {
   const [goals, setGoals] = useState<Goal[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const hasLoadedRef = useRef(false)
 
   const getToken = useCallback((): string | null => {
     if (token) return token
@@ -34,15 +35,17 @@ export function useGoals(token?: string) {
   const load = useCallback(async () => {
     const t = getToken()
     if (!t) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const data = await fetchGoals(t)
       setGoals(data)
+      hasLoadedRef.current = true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao carregar metas')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [getToken])
 

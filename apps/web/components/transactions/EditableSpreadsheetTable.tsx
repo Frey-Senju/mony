@@ -455,14 +455,25 @@ export function EditableSpreadsheetTable({
         const body = await res.json().catch(() => ({}))
         throw new Error(body.detail || 'Erro ao salvar alteração')
       }
+      const savedRow = await res.json().catch(() => null)
+      if (savedRow && typeof savedRow === 'object') {
+        setLocalOverrides((prev) => ({
+          ...prev,
+          [tx.id]: {
+            ...(prev[tx.id] || {}),
+            ...(optimistic || {}),
+            ...savedRow,
+            amount: Number(savedRow.amount ?? optimistic?.amount ?? tx.amount) || 0,
+          },
+        }))
+      }
+      flashSaved(tx.id)
+      await onRefresh()
       setLocalOverrides((prev) => {
         const next = { ...prev }
         delete next[tx.id]
         return next
       })
-      flashSaved(tx.id)
-      window.dispatchEvent(new Event('mony:transactions-updated'))
-      await onRefresh()
     } catch (err) {
       setLocalOverrides((prev) => {
         const next = { ...prev }
@@ -809,7 +820,6 @@ export function EditableSpreadsheetTable({
         'success'
       )
       setNlInput('')
-      window.dispatchEvent(new Event('mony:transactions-updated'))
       await onRefresh()
     } catch (err) {
       dispatchToast(err instanceof Error ? err.message : 'Erro ao lançar', 'error')
@@ -1544,7 +1554,7 @@ export function EditableSpreadsheetTable({
     )
   }
 
-  if (loading) {
+  if (loading && transactions.length === 0) {
     return (
       <div className="space-y-3" aria-busy="true">
         {[1, 2, 3, 4].map((i) => (

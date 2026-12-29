@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -33,6 +33,7 @@ export function useCategories(accessToken?: string) {
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const hasLoadedRef = useRef(false)
 
   const fetchCategories = useCallback(async () => {
     if (!accessToken) {
@@ -51,7 +52,8 @@ export function useCategories(accessToken?: string) {
       return
     }
 
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const response = await fetch(`${API_URL}/categories`, {
@@ -65,11 +67,12 @@ export function useCategories(accessToken?: string) {
       }
       const data = (await response.json()) as Category[]
       setCategories(data)
+      hasLoadedRef.current = true
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao buscar categorias'
       setError(message)
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [accessToken])
 

@@ -168,10 +168,12 @@ function CardsContent() {
   const [payCard, setPayCard] = useState<CardItem | null>(null)
   const [payForm, setPayForm] = useState({ source_account_id: '', amount: '' })
   const [paying, setPaying] = useState(false)
+  const hasLoadedRef = React.useRef(false)
 
   const loadAll = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [cRes, aRes] = await Promise.all([
         fetch(`${API_URL}/credit-cards`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -180,9 +182,10 @@ function CardsContent() {
       if (cRes.ok) {
         const cData: CardsPayload = await cRes.json()
         setData(cData)
-        if (cData.cards.length > 0 && !expandedId) {
-          setExpandedId(cData.cards[0].id)
+        if (cData.cards.length > 0) {
+          setExpandedId((prev) => prev || cData.cards[0].id)
         }
+        hasLoadedRef.current = true
       }
       if (aRes.ok) {
         const aList: CheckingAccount[] = await aRes.json()
@@ -191,9 +194,9 @@ function CardsContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar cartões')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
-  }, [token, expandedId])
+  }, [token])
 
   useEffect(() => {
     loadAll()
