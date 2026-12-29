@@ -11,6 +11,7 @@ Endpoints:
 """
 
 import calendar
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
@@ -30,7 +31,12 @@ from database.models import (
     TransactionType,
 )
 from routes.categories import ensure_default_categories
-from routes.transactions import _balance_delta, _resolve_category, _set_transaction_category
+from routes.transactions import (
+    _balance_delta,
+    _month_filter_clause,
+    _resolve_category,
+    _set_transaction_category,
+)
 from services.recurrence_detector import detect_and_register_recurrences
 from utils.auth import get_current_user_from_header
 from utils.uuid_utils import parse_uuid
@@ -80,8 +86,59 @@ def _due_date_for_month(ym: str, day_of_month: int) -> date:
     return date(y, m, clamped)
 
 
-def _serialize_rule(rule: RecurringRule, current_ym: str, account_name: Optional[str] = None) -> dict:
-    generated_this_month = rule.last_generated_month == current_ym
+def _normalize_obligation_text(text: str) -> str:
+    """Normalize a merchant/description for obligation matching.
+
+    Mirrors ``routes/calendar.py::_normalize_merchant`` so the recurring
+    coverage check and the 90-day calendar projection agree on what counts
+    as "the same obligation".
+    """
+    clean = re.sub(r"[^a-zA-Z0-9\s]", " ", (text or "").lower())
+    clean = re.sub(r"\b(parcela|parc|pag|pix|compra|debito|credito|br|ltda|sa)\b", " ", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return clean[:32] or "outro"
+
+
+def _rule_covered_by_real_boleto(rule: RecurringRule, boleto_txs: list[Transaction]) -> bool:
+    """True when a real boleto launch for this rule's obligation exists.
+
+    The home "Comprometido" card sums the month's real boletos plus the
+    projections of recurring rules that have not materialized yet. Charges
+    that arrive via Open Finance / sheet mirror never pass through the
+    recurring generator, so ``last_generated_month`` stays behind and the
+    rule was projected on top of its own real boleto launch (rent,
+    consórcio and Celesc counted twice in Dec/2026). A rule counts as
+    covered when a boleto expense in the month matches it — same matching
+    as the calendar projection's forecast x real dedupe (normalized text
+    equal or same first token, amount within tolerance). Only boletos
+    count: they are the bucket the real launch already feeds; a charge
+    that materialized through another method (e.g. Claro via Pix) does
+    not suppress the rule here.
+    """
+    rule_norm = _normalize_obligation_text(rule.merchant_name or rule.description)
+    rule_amt = float(rule.amount or 0)
+    tol = max(2.0, 0.15 * rule_amt)
+    for tx in boleto_txs:
+        if abs(float(tx.amount or 0) - rule_amt) > tol:
+            continue
+        tx_norm = _normalize_obligation_text(tx.merchant_name or tx.description)
+        if tx_norm == rule_norm:
+            return True
+        r_tok = rule_norm.split(" ")[0] if rule_norm else ""
+        t_tok = tx_norm.split(" ")[0] if tx_norm else ""
+        if r_tok and r_tok == t_tok and len(r_tok) >= 4:
+            return True
+    return False
+
+
+def _serialize_rule(
+    rule: RecurringRule,
+    current_ym: str,
+    account_name: Optional[str] = None,
+    generated_this_month: Optional[bool] = None,
+) -> dict:
+    if generated_this_month is None:
+        generated_this_month = rule.last_generated_month == current_ym
     due = _due_date_for_month(current_ym, rule.day_of_month)
     return {
         "id": str(rule.id),
@@ -184,7 +241,35 @@ async def list_recurring_rules(
     )
     acct_map = {a.id: a.name for a in accounts}
 
-    items = [_serialize_rule(r, current_ym, acct_map.get(r.account_id)) for r in rules]
+    # A rule also counts as generated/covered for the month when its
+    # obligation already materialized as a real boleto launch (Open Finance
+    # or sheet mirror) — otherwise consumers that sum "real boletos +
+    # not-yet-generated rules" (the home Comprometido card) count the same
+    # obligation twice. See _rule_covered_by_real_boleto.
+    boleto_txs = (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == uid,
+            Transaction.deleted_at.is_(None),
+            Transaction.type == TransactionType.EXPENSE,
+            Transaction.payment_method == "boleto",
+            _month_filter_clause(current_ym),
+        )
+        .all()
+    )
+    covered_rule_ids = {
+        r.id for r in rules if r.type == TransactionType.EXPENSE and _rule_covered_by_real_boleto(r, boleto_txs)
+    }
+
+    items = [
+        _serialize_rule(
+            r,
+            current_ym,
+            acct_map.get(r.account_id),
+            generated_this_month=(r.last_generated_month == current_ym) or (r.id in covered_rule_ids),
+        )
+        for r in rules
+    ]
 
     active_rules = [r for r in rules if r.is_active]
     fixed_income = round(sum(float(r.amount) for r in active_rules if r.type == TransactionType.INCOME), 2)
