@@ -36,6 +36,7 @@ from database.models import (
     AccountType,
     InvestmentAsset,
     Notification,
+    NotificationType,
     OFLinkedAccount,
     OutgoingWebhook,
     RecurringRule,
@@ -190,9 +191,10 @@ async def _scan_user_valuer_watchlist(db: Session, user: User) -> dict[str, Any]
             db.add(
                 Notification(
                     user_id=user.id,
-                    type="valuer_ceiling",
+                    type=NotificationType.LIMIT_ALERT,
                     title=notif_title,
                     message=f"Oportunidade detectada: {summary_tickers}. Confira no Mony Valuer.",
+                    related_entity_type="valuer_ceiling",
                     is_read=False,
                 )
             )

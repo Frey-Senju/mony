@@ -9,6 +9,7 @@ import {
   Clock,
   PieChart,
   Plus,
+  RefreshCw,
   Wallet,
 } from 'lucide-react'
 import { Next7DaysWidget } from '@/components/dashboard/Next7DaysWidget'
@@ -32,6 +33,11 @@ export interface MobileHomeProps {
   onNextMonth: () => void
   accounts: MobileHomeAccount[]
   currentBalance: number
+  bankBalance?: number
+  committedTotal?: number
+  openFinanceCount?: number
+  onSyncBanks?: () => void
+  syncingBanks?: boolean
   totalSpent: number
   totalIncome: number
   budgets: Budget[]
@@ -56,11 +62,17 @@ export function MobileHome({
   onNextMonth,
   accounts,
   currentBalance,
+  bankBalance,
+  committedTotal,
+  openFinanceCount = 0,
+  onSyncBanks,
+  syncingBanks = false,
   totalSpent,
   totalIncome,
   budgets,
   refreshKey = 0,
 }: MobileHomeProps) {
+  const effectiveBankBalance = bankBalance !== undefined ? bankBalance : currentBalance
   const [pendingCount, setPendingCount] = useState<number | null>(null)
 
   useEffect(() => {
@@ -137,22 +149,53 @@ export function MobileHome({
 
       <PwaInstallPrompt variant="banner" />
 
-      {/* Saldo e contas */}
+      {/* Saldo no banco (Open Finance unificado) + Comprometido */}
       <section className="glass-panel space-y-3" aria-label="Saldo e contas">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Saldo total
-          </p>
-          <Link
-            href="/dashboard/accounts"
-            className="text-xs font-semibold text-blue-600 dark:text-blue-400 min-h-[44px] inline-flex items-center"
-          >
-            Ver contas
-          </Link>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Saldo total nos bancos
+            </p>
+            {openFinanceCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                Open Finance
+              </span>
+            )}
+          </div>
+          <div className="inline-flex items-center gap-2">
+            {onSyncBanks && (
+              <button
+                type="button"
+                onClick={onSyncBanks}
+                disabled={syncingBanks}
+                aria-label="Sincronizar saldos Open Finance"
+                className="p-2 rounded-xl bg-white/55 dark:bg-white/10 text-slate-700 dark:text-slate-200 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingBanks ? 'animate-spin' : ''}`} aria-hidden="true" />
+              </button>
+            )}
+            <Link
+              href="/dashboard/accounts"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 min-h-[44px] inline-flex items-center"
+            >
+              Ver contas
+            </Link>
+          </div>
         </div>
         <p className="text-3xl font-extrabold text-slate-900 dark:text-white money-value">
-          {brl(currentBalance)}
+          {brl(effectiveBankBalance)}
         </p>
+        {committedTotal !== undefined && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs">
+            <span className="font-semibold text-rose-700 dark:text-rose-300">
+              Comprometido no mês
+            </span>
+            <span className="font-bold tabular-nums text-rose-700 dark:text-rose-300 money-value">
+              {brl(committedTotal)}
+            </span>
+          </div>
+        )}
         {accounts.length > 0 && (
           <ul className="divide-y divide-white/40 dark:divide-white/10">
             {accounts.slice(0, 4).map((a) => (
