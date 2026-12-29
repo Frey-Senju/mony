@@ -428,6 +428,15 @@ function CalendarContent() {
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                 {selectedDay ? selectedDay.date.split('-').reverse().join('/') : 'Selecione um dia'}
               </h3>
+              {selectedDay && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event('mony:quick-add'))}
+                  className="mt-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                >
+                  + Lançar neste dia
+                </button>
+              )}
             </div>
             {selectedDay && selectedDay.events.length > 0 && (
               <div className="inline-flex p-0.5 rounded-xl bg-white/50 dark:bg-white/10 border border-white/60 dark:border-white/15 text-[11px]">

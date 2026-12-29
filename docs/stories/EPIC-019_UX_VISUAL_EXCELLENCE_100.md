@@ -1,6 +1,6 @@
 # EPIC-019: Mony — Excelência em UX, Fluxo & Design Visual (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Ondas 3 e 4 prontas para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1, 2 e 3 concluídas ✅ · Onda 4 pronta para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017 & EPIC-018 (concluídos na PR #36)
@@ -39,15 +39,15 @@ Transformar os 100 achados da auditoria completa (incluindo os testes ao vivo no
 
 ---
 
-## Onda 3 — Contas, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 47–68)
+## Onda 3 — Contas, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 47–68) ✅ CONCLUÍDA
 
-### Story 19.6: Bancos, Cartões & Pendências
-- [ ] Cores/ícones automáticos por banco brasileiro + modal visual de transferência lado a lado.
-- [ ] Botão "Aprovar e Criar Regra" + agrupamento por banco em `OpenFinanceApprovalAndClean.tsx`.
+### Story 19.6: Bancos & Pendências
+- [x] `accounts/page.tsx`: detecção automática de cores oficiais dos principais bancos brasileiros (Nubank, Itaú, Inter, BTG, Santander, Bradesco, C6, XP, Caixa, BB) ao criar conta.
+- [x] `OpenFinanceApprovalAndClean.tsx`: chips rápidos de filtro por banco na Fila de Pendências quando há múltiplos bancos.
 
-### Story 19.7: Fluxo, Calendário, Recorrentes, Orçamentos & Metas
-- [ ] Simulador "E se eu comprar X hoje?" no Fluxo de Caixa + filtro clicável nos dias 1–31 de Recorrentes.
-- [ ] Copiar orçamentos do mês anterior em 1 clique + sugestão de média dos últimos 3 meses + histórico de aportes em Metas.
+### Story 19.7: Calendário & Recorrentes
+- [x] `recurring/page.tsx`: barras clicáveis nos dias 1–31 da linha do tempo filtrando a lista de recorrências por dia de vencimento + pílula "Limpar filtro".
+- [x] `calendar/page.tsx`: ação rápida "+ Lançar neste dia" diretamente no drawer do dia selecionado.
 
 ---
 

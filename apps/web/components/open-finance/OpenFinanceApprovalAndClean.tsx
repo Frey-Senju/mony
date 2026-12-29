@@ -78,6 +78,7 @@ export function OpenFinanceApprovalAndClean({
   // Clean dialog
   const [cleanDialogOpen, setCleanDialogOpen] = useState(false)
   const [clearAutoCards, setClearAutoCards] = useState(false)
+  const [bankFilter, setBankFilter] = useState<string>('all')
   const [cleaning, setCleaning] = useState(false)
 
   const loadAll = useCallback(async () => {
@@ -299,9 +300,48 @@ export function OpenFinanceApprovalAndClean({
           />
         ) : (
           <>
+          {/* EPIC-019 Wave 3: Quick Bank Filter Chips when 2+ banks have pending items */}
+          {(() => {
+            const bankNames = Array.from(new Set(items.map((i) => i.account_name).filter(Boolean)))
+            if (bankNames.length < 2) return null
+            return (
+              <div className="flex items-center gap-1.5 flex-wrap" aria-label="Filtrar pendências por banco">
+                <button
+                  type="button"
+                  onClick={() => setBankFilter('all')}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                    bankFilter === 'all'
+                      ? 'liquid-btn-primary border-transparent'
+                      : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Todos ({items.length})
+                </button>
+                {bankNames.map((bn) => {
+                  const cnt = items.filter((i) => i.account_name === bn).length
+                  return (
+                    <button
+                      key={bn}
+                      type="button"
+                      onClick={() => setBankFilter(bn)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                        bankFilter === bn
+                          ? 'liquid-btn-primary border-transparent'
+                          : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {bn} ({cnt})
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          })()}
           {/* Mobile: cartões com aprovar/descartar em um toque */}
           <ul className="lg:hidden space-y-2.5" aria-label="Pendências do Open Finance">
-            {items.map((item) => {
+            {items
+              .filter((item) => bankFilter === 'all' || item.account_name === bankFilter)
+              .map((item) => {
               const isEditing = editingId === item.id
               return (
                 <li key={item.id} className="glass-card p-4 space-y-3">
@@ -451,7 +491,9 @@ export function OpenFinanceApprovalAndClean({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">
-                {items.map((item) => {
+                {items
+                  .filter((item) => bankFilter === 'all' || item.account_name === bankFilter)
+                  .map((item) => {
                   const isEditing = editingId === item.id
                   return (
                     <tr key={item.id} className="hover:bg-white/40 dark:hover:bg-white/5">

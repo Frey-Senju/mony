@@ -974,7 +974,27 @@ function AccountsContent() {
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value
+                    setName(nextName)
+                    if (!editing) {
+                      const lower = nextName.toLowerCase()
+                      const bankColors: Array<[RegExp, string]> = [
+                        [/nubank|\bnu\b/, '#820AD1'],
+                        [/ita[uú]/, '#EC7000'],
+                        [/inter/, '#FF7A00'],
+                        [/btg/, '#0A2240'],
+                        [/santander/, '#EC0000'],
+                        [/bradesco/, '#CC092F'],
+                        [/c6/, '#1E293B'],
+                        [/\bxp\b/, '#CA8A04'],
+                        [/caixa/, '#005CA9'],
+                        [/banco do brasil|\bbb\b/, '#EAB308'],
+                      ]
+                      const match = bankColors.find(([re]) => re.test(lower))
+                      if (match) setColor(match[1])
+                    }
+                  }}
                   placeholder="Ex: Conta Corrente Nubank"
                   className="input-base"
                 />

@@ -92,6 +92,7 @@ function RecurringContent() {
   const [deleteTarget, setDeleteTarget] = useState<RecurringRule | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [filterTab, setFilterTab] = useState<'all' | 'income' | 'expense' | 'pending'>('all')
+  const [selectedDayFilter, setSelectedDayFilter] = useState<number | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -105,12 +106,13 @@ function RecurringContent() {
 
   const filteredRules = React.useMemo(() => {
     return rules.filter((r) => {
+      if (selectedDayFilter !== null && Number(r.day_of_month) !== selectedDayFilter) return false
       if (filterTab === 'income') return r.type === 'income'
       if (filterTab === 'expense') return r.type === 'expense'
       if (filterTab === 'pending') return r.is_active && !r.generated_this_month
       return true
     })
-  }, [rules, filterTab])
+  }, [rules, filterTab, selectedDayFilter])
 
   const annualizedCost = (r: RecurringRule): number => {
     const amt = Number(r.amount) || 0
@@ -511,23 +513,30 @@ function RecurringContent() {
                     : info.inc > 0
                       ? 'bg-emerald-500'
                       : 'bg-rose-500'
+                const isFilteredDay = selectedDayFilter === day
                 return (
-                  <div
+                  <button
                     key={day}
+                    type="button"
+                    onClick={() => setSelectedDayFilter((curr) => (curr === day ? null : day))}
                     title={
                       info
-                        ? `Dia ${day}: ${info.count} conta(s)${info.out > 0 ? ` · Saídas ${formatBRL(info.out)}` : ''}${info.inc > 0 ? ` · Entradas ${formatBRL(info.inc)}` : ''}`
+                        ? `Dia ${day}: ${info.count} conta(s)${info.out > 0 ? ` · Saídas ${formatBRL(info.out)}` : ''}${info.inc > 0 ? ` · Entradas ${formatBRL(info.inc)}` : ''} (clique para filtrar)`
                         : `Dia ${day}: sem vencimentos`
                     }
-                    className="flex flex-col items-center justify-end h-full gap-0.5"
+                    className="flex flex-col items-center justify-end h-full gap-0.5 cursor-pointer group"
                   >
                     <div
                       className={`w-full rounded-t-sm transition-all ${barTone} ${
-                        isToday ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900' : ''
+                        isFilteredDay
+                          ? 'ring-2 ring-emerald-500 scale-y-105'
+                          : isToday
+                            ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900'
+                            : 'group-hover:opacity-80'
                       }`}
                       style={{ height: `${heightPct}%` }}
                     />
-                  </div>
+                  </button>
                 )
               })}
             </div>
@@ -565,6 +574,16 @@ function RecurringContent() {
               {label}
             </button>
           ))}
+          {selectedDayFilter !== null && (
+            <button
+              type="button"
+              onClick={() => setSelectedDayFilter(null)}
+              className="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1"
+            >
+              Dia {selectedDayFilter}
+              <X className="w-3 h-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 
