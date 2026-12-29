@@ -760,21 +760,37 @@ function InvestmentsContent() {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="space-y-2 text-xs">
-                {portfolio.allocation_by_class.map((entry, idx) => (
-                  <div key={entry.asset_class} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                      />
-                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">
-                        {entry.label}
+              <div className="space-y-1.5 text-xs">
+                {portfolio.allocation_by_class.map((entry, idx) => {
+                  const isActive = classFilter === entry.asset_class
+                  return (
+                    <button
+                      key={entry.asset_class}
+                      type="button"
+                      onClick={() => {
+                        setClassFilter(isActive ? 'all' : entry.asset_class)
+                        setViewTab('assets')
+                      }}
+                      title="Clique para filtrar ativos desta classe"
+                      className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg transition text-left ${
+                        isActive
+                          ? 'bg-blue-500/15 ring-1 ring-blue-500/40'
+                          : 'hover:bg-white/60 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                        />
+                        <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                          {entry.label}
+                        </span>
                       </span>
-                    </span>
-                    <span className="font-bold tabular-nums shrink-0">{entry.pct}%</span>
-                  </div>
-                ))}
+                      <span className="font-bold tabular-nums shrink-0">{entry.pct}%</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>

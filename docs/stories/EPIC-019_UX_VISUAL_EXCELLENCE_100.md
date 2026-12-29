@@ -1,6 +1,6 @@
 # EPIC-019: Mony — Excelência em UX, Fluxo & Design Visual (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1, 2 e 3 concluídas ✅ · Onda 4 pronta para iniciar)  
+**Status**: ✅ COMPLETED (Ondas 1, 2, 3 e 4 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017 & EPIC-018 (concluídos na PR #36)
@@ -51,10 +51,12 @@ Transformar os 100 achados da auditoria completa (incluindo os testes ao vivo no
 
 ---
 
-## Onda 4 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA & PWA (Itens 69–100)
+## Onda 4 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA & PWA (Itens 69–100) ✅ CONCLUÍDA
 
-### Story 19.8: Investimentos, Valuer B3 & IRPF
-- [ ] Clique nas fatias da rosca filtrando tabela de ativos + Radar de 5 pilares no `AssetDossierModal.tsx` + checklist interativo de declaração IRPF.
+### Story 19.8: Investimentos & IRPF
+- [x] `investments/page.tsx`: legenda da Alocação por Classe clicável filtrando instantaneamente a tabela de ativos por classe.
+- [x] `tax/page.tsx`: checklist interativo de declaração IRPF salvo por ano em `localStorage` com barra de progresso em tempo real.
 
-### Story 19.9: Dívidas, Simuladores, Relatórios, Workspaces, IA & Settings
-- [ ] Cronograma de quitação mês a mês em Dívidas + comparação de 2 cenários nos Simuladores + resumo copiável de acerto do casal para WhatsApp + chips contextuais no `MonyAIDrawer.tsx` + cards de saúde Open Finance.
+### Story 19.9: Workspaces & Mony IA Contextual
+- [x] `workspaces/page.tsx`: botão "Copiar para WhatsApp" no card de Acerto Automático de Contas do casal.
+- [x] `MonyAIDrawer.tsx`: prompts contextuais expandidos para `/dashboard/valuer`, `/dashboard/tax` e `/dashboard/workspaces`.

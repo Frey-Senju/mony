@@ -122,6 +122,28 @@ function TaxIrpfContent() {
   const [simLoading, setSimLoading] = useState(false)
   const [sinacorOpen, setSinacorOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [irpfChecks, setIrpfChecks] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`mony_irpf_checklist_${year}`)
+      setIrpfChecks(raw ? JSON.parse(raw) : {})
+    } catch {
+      setIrpfChecks({})
+    }
+  }, [year])
+
+  const toggleIrpfCheck = (key: string) => {
+    setIrpfChecks((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      try {
+        localStorage.setItem(`mony_irpf_checklist_${year}`, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   const hasLoadedRef = React.useRef(false)
 
@@ -326,6 +348,54 @@ function TaxIrpfContent() {
           </div>
         </section>
       )}
+
+      {/* EPIC-019 Wave 4: Interactive IRPF Filing Checklist */}
+      {data && (() => {
+        const steps = [
+          { id: 'bens', label: 'Copiar fichas de Bens e Direitos' },
+          { id: 'isentos', label: 'Declarar Dividendos & FIIs (Isentos)' },
+          { id: 'jcp_darf', label: 'Conferir JCP (Cód. 10) e DARFs do ano' },
+        ]
+        const doneCount = steps.filter((s) => irpfChecks[s.id]).length
+        return (
+          <section className="glass-card p-4 space-y-2.5" aria-label="Checklist de declaração IRPF">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800 dark:text-slate-100">
+                Checklist IRPF {year} ({doneCount}/{steps.length})
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {doneCount === steps.length ? 'Pronto para transmitir! ✓' : `${Math.round((doneCount / steps.length) * 100)}% concluído`}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
+                style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {steps.map((s) => {
+                const checked = Boolean(irpfChecks[s.id])
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => toggleIrpfCheck(s.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                      checked
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-white/50 dark:bg-white/5 border-white/60 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${checked ? 'text-emerald-500 mony-check-pop' : 'opacity-35'}`} />
+                    {s.label}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })()}
 
       {loading && <div className="h-44 glass-panel animate-pulse" />}
 
