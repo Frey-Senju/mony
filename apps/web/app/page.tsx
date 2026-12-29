@@ -166,19 +166,20 @@ export default function Home() {
           <Link href="/" className="inline-flex">
             <MonyLogo size="md" showWordmark />
           </Link>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/auth/login"
-              className="liquid-btn liquid-btn-glass px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold"
+              className="liquid-btn liquid-btn-glass px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap"
             >
               Entrar
             </Link>
             <Link
               href="/auth/signup"
-              className="liquid-btn liquid-btn-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+              className="liquid-btn liquid-btn-primary px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              Criar Conta Grátis
-              <ArrowRight className="w-4 h-4" />
+              <span className="sm:hidden">Criar conta</span>
+              <span className="hidden sm:inline">Criar Conta Grátis</span>
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </Link>
           </div>
         </nav>
@@ -224,25 +225,26 @@ export default function Home() {
 
           {/* EPIC-017/018 Wave 3: Interactive Visual Dashboard Hero Mockup */}
           <div className="mt-4 max-w-3xl mx-auto space-y-3 pt-2">
-            <div className="inline-flex p-1 rounded-xl bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 gap-1">
+            <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-xl bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 gap-1">
               {(
                 [
-                  ['bancos', '🏦 Bancos & Comprometido'],
-                  ['cartoes', '💳 Cartões & Ciclo'],
-                  ['invest', '📈 Carteira B3'],
+                  ['bancos', '🏦 Bancos', '🏦 Bancos & Comprometido'],
+                  ['cartoes', '💳 Cartões', '💳 Cartões & Ciclo'],
+                  ['invest', '📈 B3', '📈 Carteira B3'],
                 ] as const
-              ).map(([id, lbl]) => (
+              ).map(([id, shortLbl, fullLbl]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setHeroPreviewTab(id)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
                     heroPreviewTab === id
                       ? 'liquid-nav-active shadow-sm'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/10'
                   }`}
                 >
-                  {lbl}
+                  <span className="sm:hidden">{shortLbl}</span>
+                  <span className="hidden sm:inline">{fullLbl}</span>
                 </button>
               ))}
             </div>

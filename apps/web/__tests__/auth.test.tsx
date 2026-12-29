@@ -32,46 +32,46 @@ describe('LoginForm', () => {
   it('renders login form with email and password fields', () => {
     render(<LoginForm />)
 
-    expect(screen.getByLabelText(/email address/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/e-mail/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^senha$/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
   })
 
   it('validates empty fields', async () => {
     render(<LoginForm />)
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/email is required/i)).toBeInTheDocument()
-      expect(screen.getByText(/password is required/i)).toBeInTheDocument()
+      expect(screen.getByText(/e-mail obrigatório/i)).toBeInTheDocument()
+      expect(screen.getByText(/senha obrigatória/i)).toBeInTheDocument()
     })
   })
 
   it('validates invalid email format', async () => {
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email address/i) as HTMLInputElement
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const emailInput = screen.getByLabelText(/e-mail/i) as HTMLInputElement
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await userEvent.type(emailInput, 'invalid-email')
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/invalid email format/i)).toBeInTheDocument()
+      expect(screen.getByText(/formato de e-mail inválido/i)).toBeInTheDocument()
     })
   })
 
   it('validates short password', async () => {
     render(<LoginForm />)
-    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const passwordInput = screen.getByLabelText(/^senha$/i) as HTMLInputElement
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await userEvent.type(passwordInput, 'short')
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument()
+      expect(screen.getByText(/pelo menos 8 caracteres/i)).toBeInTheDocument()
     })
   })
 
@@ -88,9 +88,9 @@ describe('LoginForm', () => {
     } as Response)
 
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await act(async () => {
       await userEvent.type(emailInput, 'test@example.com')
@@ -117,9 +117,9 @@ describe('LoginForm', () => {
     } as Response)
 
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await userEvent.type(emailInput, 'test@example.com')
     await userEvent.type(passwordInput, 'WrongPass123')
@@ -140,9 +140,9 @@ describe('LoginForm', () => {
     )
 
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await act(async () => {
       await userEvent.type(emailInput, 'test@example.com')
@@ -165,48 +165,48 @@ describe('SignupForm', () => {
   it('renders signup form with all fields', () => {
     render(<SignupForm />)
 
-    expect(screen.getByLabelText(/full name/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/email address/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/confirm password/i)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: /terms and conditions/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/nome completo/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/e-mail/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^senha$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/confirmar senha/i)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /termos de uso/i })).toBeInTheDocument()
   })
 
   it('validates password strength (uppercase + number)', async () => {
     render(<SignupForm />)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const submitButton = screen.getByRole('button', { name: /create account/i })
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const submitButton = screen.getByRole('button', { name: /criar conta/i })
 
     await userEvent.type(passwordInput, 'lowercase123')
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/uppercase letter and number/i)).toBeInTheDocument()
+      expect(screen.getByText(/letra maiúscula e número/i)).toBeInTheDocument()
     })
   })
 
   it('validates password confirmation match', async () => {
     render(<SignupForm />)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const confirmInput = screen.getByLabelText(/confirm password/i)
-    const submitButton = screen.getByRole('button', { name: /create account/i })
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const confirmInput = screen.getByLabelText(/confirmar senha/i)
+    const submitButton = screen.getByRole('button', { name: /criar conta/i })
 
     await userEvent.type(passwordInput, 'ValidPass123')
     await userEvent.type(confirmInput, 'DifferentPass123')
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument()
+      expect(screen.getByText(/as senhas não coincidem/i)).toBeInTheDocument()
     })
   })
 
   it('requires terms acceptance', async () => {
     render(<SignupForm />)
-    const nameInput = screen.getByLabelText(/full name/i)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const confirmInput = screen.getByLabelText(/confirm password/i)
-    const submitButton = screen.getByRole('button', { name: /create account/i })
+    const nameInput = screen.getByLabelText(/nome completo/i)
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const confirmInput = screen.getByLabelText(/confirmar senha/i)
+    const submitButton = screen.getByRole('button', { name: /criar conta/i })
 
     await userEvent.type(nameInput, 'John Doe')
     await userEvent.type(emailInput, 'john@example.com')
@@ -215,7 +215,7 @@ describe('SignupForm', () => {
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/must agree to terms/i)).toBeInTheDocument()
+      expect(screen.getByText(/concordar com os termos/i)).toBeInTheDocument()
     })
   })
 
@@ -232,12 +232,12 @@ describe('SignupForm', () => {
     } as Response)
 
     render(<SignupForm />)
-    const nameInput = screen.getByLabelText(/full name/i)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const confirmInput = screen.getByLabelText(/confirm password/i)
-    const termsCheckbox = screen.getByRole('checkbox', { name: /terms and conditions/i })
-    const submitButton = screen.getByRole('button', { name: /create account/i })
+    const nameInput = screen.getByLabelText(/nome completo/i)
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const confirmInput = screen.getByLabelText(/confirmar senha/i)
+    const termsCheckbox = screen.getByRole('checkbox', { name: /termos de uso/i })
+    const submitButton = screen.getByRole('button', { name: /criar conta/i })
 
     await userEvent.type(nameInput, 'John Doe')
     await userEvent.type(emailInput, 'john@example.com')
@@ -265,12 +265,12 @@ describe('SignupForm', () => {
     } as Response)
 
     render(<SignupForm />)
-    const nameInput = screen.getByLabelText(/full name/i)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const confirmInput = screen.getByLabelText(/confirm password/i)
-    const termsCheckbox = screen.getByRole('checkbox', { name: /terms and conditions/i })
-    const submitButton = screen.getByRole('button', { name: /create account/i })
+    const nameInput = screen.getByLabelText(/nome completo/i)
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const confirmInput = screen.getByLabelText(/confirmar senha/i)
+    const termsCheckbox = screen.getByRole('checkbox', { name: /termos de uso/i })
+    const submitButton = screen.getByRole('button', { name: /criar conta/i })
 
     await userEvent.type(nameInput, 'John Doe')
     await userEvent.type(emailInput, 'existing@example.com')
@@ -293,18 +293,18 @@ describe('ForgotPasswordForm', () => {
   it('renders forgot password form', () => {
     render(<ForgotPasswordForm />)
 
-    expect(screen.getByLabelText(/email address/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /send reset link/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/e-mail/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /enviar link de recuperação/i })).toBeInTheDocument()
   })
 
   it('validates email input', async () => {
     render(<ForgotPasswordForm />)
-    const submitButton = screen.getByRole('button', { name: /send reset link/i })
+    const submitButton = screen.getByRole('button', { name: /enviar link de recuperação/i })
 
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/email is required/i)).toBeInTheDocument()
+      expect(screen.getByText(/e-mail obrigatório/i)).toBeInTheDocument()
     })
   })
 
@@ -316,8 +316,8 @@ describe('ForgotPasswordForm', () => {
     } as Response)
 
     render(<ForgotPasswordForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const submitButton = screen.getByRole('button', { name: /send reset link/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const submitButton = screen.getByRole('button', { name: /enviar link de recuperação/i })
 
     await userEvent.type(emailInput, 'test@example.com')
     fireEvent.click(submitButton)
@@ -340,15 +340,15 @@ describe('ForgotPasswordForm', () => {
     } as Response)
 
     render(<ForgotPasswordForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const submitButton = screen.getByRole('button', { name: /send reset link/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const submitButton = screen.getByRole('button', { name: /enviar link de recuperação/i })
 
     await userEvent.type(emailInput, 'test@example.com')
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/check your email/i)).toBeInTheDocument()
-      expect(screen.getByText(/expires in 24 hours/i)).toBeInTheDocument()
+      expect(screen.getByText(/verifique seu e-mail/i)).toBeInTheDocument()
+      expect(screen.getByText(/expira em 24 horas/i)).toBeInTheDocument()
     })
   })
 })
@@ -505,9 +505,9 @@ describe('Token Storage', () => {
     } as Response)
 
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email address/i)
-    const passwordInput = screen.getByLabelText(/^password$/i)
-    const submitButton = screen.getByRole('button', { name: /sign in/i })
+    const emailInput = screen.getByLabelText(/e-mail/i)
+    const passwordInput = screen.getByLabelText(/^senha$/i)
+    const submitButton = screen.getByRole('button', { name: /entrar/i })
 
     await act(async () => {
       await userEvent.type(emailInput, 'test@example.com')

@@ -893,6 +893,12 @@ body {
   transition: filter 180ms ease;
 }
 
+/* EPIC-019 Wave 1: Consistent WCAG AA keyboard focus ring */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Respect reduced motion & user "off" motion setting */
 :root[data-motion="off"] main > *,
 :root[data-motion="off"] .mony-check-pop,

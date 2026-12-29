@@ -46,29 +46,29 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
     const errors: Record<string, string> = {}
 
     if (!fullName.trim()) {
-      errors.fullName = 'Full name is required'
+      errors.fullName = 'Nome completo obrigatório'
     }
 
     if (!email) {
-      errors.email = 'Email is required'
+      errors.email = 'E-mail obrigatório'
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Invalid email format'
+      errors.email = 'Formato de e-mail inválido'
     }
 
     if (!password) {
-      errors.password = 'Password is required'
+      errors.password = 'Senha obrigatória'
     } else if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters'
+      errors.password = 'A senha deve ter pelo menos 8 caracteres'
     } else if (!/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
-      errors.password = 'Password must contain uppercase letter and number'
+      errors.password = 'A senha deve conter letra maiúscula e número'
     }
 
     if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match'
+      errors.confirmPassword = 'As senhas não coincidem'
     }
 
     if (!agreedToTerms) {
-      errors.terms = 'You must agree to terms and conditions'
+      errors.terms = 'Você precisa concordar com os termos e condições'
     }
 
     setValidationErrors(errors)
@@ -93,7 +93,7 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
       {/* Full name field */}
       <div>
         <label htmlFor="fullName" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Full name
+          Nome completo
         </label>
         <div className="relative mt-1.5">
           <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -118,7 +118,7 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
       {/* Email field */}
       <div>
         <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Email address
+          E-mail
         </label>
         <div className="relative mt-1.5">
           <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -143,7 +143,7 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
       {/* Password field */}
       <div>
         <label htmlFor="password" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Password
+          Senha
         </label>
         <div className="relative mt-1.5">
           <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -193,14 +193,14 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
           <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{validationErrors.password}</p>
         )}
         <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-          Must contain uppercase letter, number, at least 8 characters
+          Deve conter letra maiúscula, número e pelo menos 8 caracteres
         </p>
       </div>
 
       {/* Confirm password field */}
       <div>
         <label htmlFor="confirmPassword" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Confirm password
+          Confirmar senha
         </label>
         <div className="relative mt-1.5">
           <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -234,13 +234,13 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
             className="mt-1 h-4 w-4 rounded border-slate-300 dark:border-white/20 text-blue-600"
           />
           <label htmlFor="terms" className="ml-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            I agree to{' '}
+            Concordo com os{' '}
             <Link href="/terms" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-              Terms and Conditions
+              Termos de Uso
             </Link>{' '}
-            and{' '}
+            e a{' '}
             <Link href="/privacy" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-              Privacy Policy
+              Política de Privacidade
             </Link>
           </label>
         </div>
@@ -262,15 +262,15 @@ export const SignupForm = ({ onSuccess }: SignupFormProps) => {
         disabled={loading}
         className="liquid-btn liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <span>{loading ? 'Creating account...' : 'Create account'}</span>
+        <span>{loading ? 'Criando conta...' : 'Criar conta'}</span>
         {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
       </button>
 
       {/* Link to login */}
       <div className="text-center text-xs text-slate-600 dark:text-slate-300 pt-1">
-        Already have an account?{' '}
+        Já tem uma conta?{' '}
         <Link href="/auth/login" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-          Sign in
+          Entrar
         </Link>
       </div>
     </form>
