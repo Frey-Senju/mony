@@ -313,6 +313,44 @@ function LancamentosContent() {
         </div>
       </div>
 
+      {/* EPIC-018 Wave 2: Quick Top Category Chips */}
+      {(() => {
+        const counts = new Map<string, { name: string; count: number }>()
+        for (const t of transactions) {
+          const cat = categoryOf(t)
+          const name = cat?.name || t.category_name
+          if (!name) continue
+          const prev = counts.get(name)
+          if (prev) prev.count += 1
+          else counts.set(name, { name, count: 1 })
+        }
+        const topCats = Array.from(counts.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5)
+        if (topCats.length === 0) return null
+        return (
+          <div className="flex items-center gap-1.5 flex-wrap" aria-label="Filtros rápidos por categoria">
+            {topCats.map((c) => {
+              const active = search.trim().toLowerCase() === c.name.toLowerCase()
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => setSearch(active ? '' : c.name)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                    active
+                      ? 'liquid-btn-primary border-transparent'
+                      : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/15'
+                  }`}
+                >
+                  {c.name} <span className="opacity-70 tabular-nums">({c.count})</span>
+                </button>
+              )
+            })}
+          </div>
+        )
+      })()}
+
       {/* Resumo do mês — faixa única integrada + barra visual proporcional */}
       <div
         className="glass-card px-4 sm:px-5 py-3 space-y-2.5"

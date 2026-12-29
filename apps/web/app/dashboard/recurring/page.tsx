@@ -488,7 +488,11 @@ function RecurringContent() {
               <span className="font-bold text-slate-800 dark:text-slate-100">
                 Linha do Tempo de Vencimentos (Dias 1–31)
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="mony-live-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
+                </span>
                 Hoje: dia {todayDay}
               </span>
             </div>

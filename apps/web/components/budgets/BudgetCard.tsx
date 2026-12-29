@@ -69,7 +69,7 @@ export function BudgetCard({
         : '#10B981'
 
   return (
-    <div className={`glass-card p-5 border ${color.border} transition-all hover:shadow-lg`}>
+    <div className={`glass-card p-5 border ${color.border} transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`}>
       <div className="flex items-start justify-between gap-2 mb-3.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
@@ -89,8 +89,14 @@ export function BudgetCard({
           <div className="min-w-0">
             <p className="font-bold text-slate-900 dark:text-white truncate">{budget.category}</p>
             <span
-              className={`inline-flex items-center px-2 py-0.5 mt-0.5 rounded-full text-[11px] font-semibold border ${color.badge}`}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 mt-0.5 rounded-full text-[11px] font-semibold border ${color.badge}`}
             >
+              {budget.alert_level === 'exceeded' && (
+                <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                  <span className="mony-live-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500" />
+                </span>
+              )}
               {budget.alert_level === 'exceeded'
                 ? 'Limite ultrapassado'
                 : budget.alert_level === 'warning'

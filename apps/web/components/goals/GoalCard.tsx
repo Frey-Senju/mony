@@ -37,7 +37,7 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
 
   return (
     <div
-      className={`glass-card p-5 border transition-all hover:shadow-lg ${
+      className={`glass-card p-5 border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg ${
         isAchieved
           ? 'border-emerald-500/35 bg-emerald-500/5'
           : 'border-white/50 dark:border-white/15'
@@ -57,7 +57,7 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {isAchieved && (
-                <span className="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <span className="mony-check-pop w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               )}

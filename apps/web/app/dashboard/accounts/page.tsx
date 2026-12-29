@@ -554,7 +554,7 @@ function AccountsContent() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {accounts.map((acct) => (
-                <div key={acct.id} className="glass-card p-5 flex flex-col justify-between gap-4">
+                <div key={acct.id} className="group glass-card p-5 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span

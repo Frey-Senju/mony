@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -292,9 +293,10 @@ export function OpenFinanceApprovalAndClean({
         </div>
 
         {items.length === 0 ? (
-          <div className="glass-card p-5 text-center text-sm text-slate-500 dark:text-slate-400">
-            Nenhuma transação pendente de aprovação no momento. Quando você sincronizar um banco pelo Open Finance, os novos lançamentos aparecerão aqui para revisão.
-          </div>
+          <EmptyStateCard
+            title="Inbox Zero · Tudo conciliado!"
+            description="Nenhuma transação pendente de aprovação no momento. Quando você sincronizar um banco pelo Open Finance, os novos lançamentos aparecerão aqui para revisão."
+          />
         ) : (
           <>
           {/* Mobile: cartões com aprovar/descartar em um toque */}

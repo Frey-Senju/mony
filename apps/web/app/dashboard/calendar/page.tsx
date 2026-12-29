@@ -284,7 +284,7 @@ function CalendarContent() {
             Curva de Saldo Projetado ({daysHorizon} dias)
           </h2>
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <AreaChart data={data.daily_curve} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={Math.max(2, Math.floor(daysHorizon / 12))} />
@@ -419,7 +419,7 @@ function CalendarContent() {
         </section>
 
         {/* Day Events Drawer */}
-        <aside className="lg:col-span-4 glass-panel space-y-4">
+        <aside key={selectedDay?.date || 'empty-day'} className="lg:col-span-4 glass-panel space-y-4 mony-month-fade">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">

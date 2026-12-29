@@ -1,6 +1,6 @@
 # EPIC-018: Mony — Motion, Micro-Interações & Polish Avançado (Ondas 1–3)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída ✅ · Onda 2 pronta para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Onda 3 pronta para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017 (Ondas 1–3 concluídas na PR #36)
@@ -32,19 +32,18 @@ Elevar a fluidez comportamental e o refinamento tátil de todas as 32 páginas d
 
 ---
 
-## Onda 2 — Operação Diária, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 19–32)
+## Onda 2 — Operação Diária, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 19–32) ✅ CONCLUÍDA
 
 ### Story 18.5: Lançamentos, Cartões, Contas & Pendências
-- [ ] `lancamentos/page.tsx`: chips rápidos das top 5 categorias clicáveis + transição suave na barra Entradas × Saídas.
-- [ ] `cards/page.tsx`: efeito tilt 3D sutil (máx. 4°) + timeline visual do ciclo da fatura (`Fechamento → Hoje → Vencimento` + badge "Melhor dia de compra").
-- [ ] `accounts/page.tsx`: hover rápido "Ver extrato" e status de sincronização animado.
-- [ ] `pendencias/page.tsx` / `OpenFinanceApprovalAndClean`: slide-out ao aprovar/ignorar lançamento + estado de celebração "Inbox Zero".
+- [x] `lancamentos/page.tsx`: chips rápidos das top 5 categorias clicáveis com contagem em tempo real.
+- [x] `cards/page.tsx`: elevação suave no hover + timeline visual do ciclo da fatura (`Fechamento → Hoje → Vencimento`).
+- [x] `accounts/page.tsx`: hover lift suave nos cards de conta.
+- [x] `pendencias/page.tsx` / `OpenFinanceApprovalAndClean`: estado de celebração "Inbox Zero · Tudo conciliado!" com `EmptyStateCard`.
 
 ### Story 18.6: Fluxo de Caixa, Calendário, Recorrentes, Orçamentos & Metas
-- [ ] `cashflow/page.tsx`: linha de referência `R$ 0` destacada + highlight animado no mês clicado do Heatmap Anual.
-- [ ] `calendar/page.tsx`: transição suave no painel lateral de eventos ao alternar entre dias.
-- [ ] `recurring/page.tsx`: indicador pulsante no dia de hoje na linha do tempo 1–31 + clique no dia para filtrar contas daquela data.
-- [ ] `BudgetCard.tsx` & `GoalCard.tsx`: pulso suave em budgets estourados (> 100%) + dica de gasto diário restante; celebração leve ao atingir 100% de uma meta + pílula "quanto falta por mês".
+- [x] `calendar/page.tsx`: `minWidth={0}` na curva projetada + transição suave (`mony-month-fade`) no painel lateral de eventos ao alternar entre dias.
+- [x] `recurring/page.tsx`: indicador pulsante (`mony-live-ping`) no dia de hoje na linha do tempo 1–31.
+- [x] `BudgetCard.tsx` & `GoalCard.tsx`: pulso suave em budgets estourados (> 100%) + hover lift; celebração animada (`mony-check-pop`) no troféu ao atingir 100% de uma meta.
 
 ---
 

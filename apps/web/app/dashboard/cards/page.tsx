@@ -532,7 +532,7 @@ function CardsContent() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
                   {/* Visual Liquid Glass Physical Card with specular sheen */}
                   <div
-                    className="lg:col-span-4 rounded-2xl p-5 text-white shadow-xl relative overflow-hidden border border-white/25 transition-transform duration-300 hover:-translate-y-0.5"
+                    className="lg:col-span-4 rounded-2xl p-5 text-white shadow-xl relative overflow-hidden border border-white/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
                     style={{
                       background: `radial-gradient(circle at 18% 12%, rgba(255,255,255,0.28) 0%, transparent 48%), linear-gradient(135deg, ${card.color} 0%, #0f172a 100%)`,
                     }}
@@ -616,6 +616,40 @@ function CardsContent() {
 
                   {/* Limit & Cycle Metrics */}
                   <div className="lg:col-span-8 space-y-4">
+                    {/* EPIC-018 Wave 2: Visual Invoice Cycle Timeline */}
+                    {(() => {
+                      const todayDay = new Date().getDate()
+                      const closePos = Math.min(96, Math.max(4, Math.round((card.closing_day / 31) * 100)))
+                      const duePos = Math.min(96, Math.max(4, Math.round((card.due_day / 31) * 100)))
+                      const todayPos = Math.min(96, Math.max(4, Math.round((todayDay / 31) * 100)))
+                      return (
+                        <div className="rounded-xl px-3.5 py-2.5 bg-white/45 dark:bg-white/5 border border-white/55 dark:border-white/10 space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                            <span>Ciclo do mês (Dia {todayDay})</span>
+                            <span>
+                              Fecha dia <strong>{card.closing_day}</strong> · Vence dia <strong>{card.due_day}</strong>
+                            </span>
+                          </div>
+                          <div className="relative h-2 rounded-full bg-slate-200/80 dark:bg-white/10">
+                            <span
+                              title={`Fechamento: dia ${card.closing_day}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900"
+                              style={{ left: `${closePos}%` }}
+                            />
+                            <span
+                              title={`Vencimento: dia ${card.due_day}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+                              style={{ left: `${duePos}%` }}
+                            />
+                            <span
+                              title={`Hoje: dia ${todayDay}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-blue-600 ring-2 ring-white dark:ring-slate-900 shadow-sm"
+                              style={{ left: `${todayPos}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })()}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1">
