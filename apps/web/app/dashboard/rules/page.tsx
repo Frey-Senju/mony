@@ -535,12 +535,20 @@ function RulesContent() {
               })
               .map((rule) => {
                 const catMeta = rule.category_name ? catMetaByName[rule.category_name.toLowerCase()] : undefined
+                const sampleLower = testSample.trim().toLowerCase()
+                const isLiveMatch =
+                  Boolean(sampleLower) &&
+                  rule.is_active &&
+                  rule.pattern
+                    .toLowerCase()
+                    .split('|')
+                    .some((part) => part.trim().length > 0 && sampleLower.includes(part.trim()))
                 return (
               <div
                 key={rule.id}
-                className={`glass-card p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                className={`glass-card p-3.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-200 ${
                   !rule.is_active ? 'opacity-55' : ''
-                }`}
+                } ${isLiveMatch ? 'ring-2 ring-emerald-500 bg-emerald-500/10' : ''}`}
               >
                 <div className="flex items-center gap-3">
                   <span

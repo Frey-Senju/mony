@@ -121,6 +121,7 @@ function TaxIrpfContent() {
   const [simResult, setSimResult] = useState<DarfResult | null>(null)
   const [simLoading, setSimLoading] = useState(false)
   const [sinacorOpen, setSinacorOpen] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const hasLoadedRef = React.useRef(false)
 
@@ -145,8 +146,12 @@ function TaxIrpfContent() {
     loadSummary()
   }, [loadSummary])
 
-  const copyText = (txt: string, label: string) => {
+  const copyText = (txt: string, label: string, id?: string) => {
     navigator.clipboard?.writeText(txt).then(() => {
+      if (id) {
+        setCopiedId(id)
+        window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800)
+      }
       dispatchToast(`${label} copiado para a área de transferência!`, 'success')
     }).catch(() => undefined)
   }
@@ -361,10 +366,20 @@ function TaxIrpfContent() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => copyText(b.discriminacao, `Discriminação de ${b.ticker}`)}
-                        className="liquid-btn liquid-btn-glass px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1"
+                        onClick={() => copyText(b.discriminacao, `Discriminação de ${b.ticker}`, b.id)}
+                        className={`liquid-btn liquid-btn-glass px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 ${
+                          copiedId === b.id ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500/40' : ''
+                        }`}
                       >
-                        <Copy className="w-3.5 h-3.5" /> Copiar
+                        {copiedId === b.id ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 mony-check-pop" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copiar
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>

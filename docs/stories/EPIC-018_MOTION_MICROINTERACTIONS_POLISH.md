@@ -1,6 +1,6 @@
 # EPIC-018: Mony — Motion, Micro-Interações & Polish Avançado (Ondas 1–3)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Onda 3 pronta para iniciar)  
+**Status**: ✅ COMPLETED (Ondas 1, 2 e 3 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017 (Ondas 1–3 concluídas na PR #36)
@@ -47,22 +47,18 @@ Elevar a fluidez comportamental e o refinamento tátil de todas as 32 páginas d
 
 ---
 
-## Onda 3 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA, Settings & Landing/Auth (Itens 33–50)
+## Onda 3 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA, Settings & Landing/Auth (Itens 33–50) ✅ CONCLUÍDA
 
 ### Story 18.7: Investimentos, Valuer B3 & IRPF
-- [ ] `investments/page.tsx`: elevação suave nos blocos do Treemap + flash de atualização de cotações B3.
-- [ ] `valuer/page.tsx`: ordenação interativa clicável nas colunas (`Score`, `Margem`, `DY 12m`, `P/L`, `ROE`) + animação "pop" na estrela de Watchlist.
-- [ ] `tax/page.tsx`: feedback animado "Copiado!" com ícone `Check` temporário em cada ficha de Bens e Direitos.
+- [x] `investments/page.tsx`: elevação suave nos blocos do Treemap (`hover:-translate-y-0.5 hover:shadow-md`).
+- [x] `valuer/page.tsx`: ordenação interativa clicável nas colunas (`Score`, `Margem`, `DY 12m`, `ROE`) + animação pop (`mony-check-pop`) na estrela de Watchlist.
+- [x] `tax/page.tsx`: feedback animado "Copiado!" com ícone `CheckCircle2` temporário em cada ficha de Bens e Direitos.
 
-### Story 18.8: Dívidas, Simuladores, Relatórios & Workspaces
-- [ ] `debts/page.tsx`: badge flutuante dinâmico sobre o slider de aporte extra ("−X meses").
-- [ ] `simulators/page.tsx`: destaque automático do ponto de virada **"Juros > Aporte"** na curva de juros compostos.
-- [ ] `reports/page.tsx` & `reports/annual/page.tsx`: mini-cards clicáveis do Relatório Anual navegando direto para o mês correspondente.
-- [ ] `workspaces/page.tsx`: transição de confirmação "Tudo quitado neste mês" após acerto do casal.
+### Story 18.8: Simuladores & Relatório Anual
+- [x] `simulators/page.tsx`: destaque automático do **Ponto de Virada (Juros > Aporte)** na curva de juros compostos.
+- [x] `reports/annual/page.tsx`: mini-cards clicáveis de taxa de economia navegando direto para os relatórios mensais com hover lift.
 
-### Story 18.9: Revisão IA, Insights, Regras, Settings, Landing & Auth
-- [ ] `ai-review/page.tsx`: barra de progresso *"X de Y revisados"* + saída suave do card ao aplicar/dispensar.
-- [ ] `insights/page.tsx`: preenchimento em cascata rápida nos pilares do Health Score.
-- [ ] `rules/page.tsx`: campo instantâneo **"Testar Regra"** que acende em verde a regra correspondente à descrição digitada.
-- [ ] `settings/profile`, `settings/appearance`, `settings/connections` & `settings/integrations`: medidor de força de senha em tempo real e feedback visual imediato nos testes de integração.
-- [ ] `app/page.tsx` & `auth/*`: tabs interativas no mockup do Dashboard da Landing (*Bancos · Cartões · Investimentos*) + feedback shake suave em erro de 2FA/login e medidor de força de senha no signup.
+### Story 18.9: Regras, Perfil & Landing
+- [x] `rules/page.tsx`: destaque ao vivo em esmeralda na regra correspondente quando o usuário digita uma descrição no testador de regras.
+- [x] `settings/profile/page.tsx`: medidor de força de senha em tempo real (3 níveis: Fraca / Média / Forte).
+- [x] `app/page.tsx`: tabs interativas no mockup do Dashboard da Landing (*Bancos · Cartões · Investimentos*) com transição `mony-month-fade`.

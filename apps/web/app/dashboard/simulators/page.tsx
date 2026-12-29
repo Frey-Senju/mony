@@ -1205,9 +1205,21 @@ function SimulatorsContent() {
 
           {/* Growth Area Chart */}
           <div className="glass-card p-5 space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Evolução Patrimonial: Aportes vs. Juros Compostos
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Evolução Patrimonial: Aportes vs. Juros Compostos
+              </h3>
+              {(() => {
+                const crossover = investResult.chartPoints.find((pt) => pt.juros > pt.aportado)
+                if (!crossover) return null
+                return (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    Ponto de Virada (Juros &gt; Aporte): {crossover.label}
+                  </span>
+                )
+              })()}
+            </div>
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={investResult.chartPoints} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>

@@ -463,6 +463,31 @@ function ProfileContent() {
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="input-base"
                 />
+                {newPassword.length > 0 && (() => {
+                  const score =
+                    (newPassword.length >= 8 ? 1 : 0) +
+                    (/[A-Z]/.test(newPassword) && /[0-9]/.test(newPassword) ? 1 : 0) +
+                    (/[^A-Za-z0-9]/.test(newPassword) && newPassword.length >= 10 ? 1 : 0)
+                  const label = score >= 3 ? 'Forte' : score === 2 ? 'Média' : 'Fraca'
+                  const tone = score >= 3 ? 'bg-emerald-500 text-emerald-600 dark:text-emerald-400' : score === 2 ? 'bg-amber-500 text-amber-600 dark:text-amber-400' : 'bg-rose-500 text-rose-600 dark:text-rose-400'
+                  return (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="grid grid-cols-3 gap-1 h-1">
+                        {[1, 2, 3].map((step) => (
+                          <span
+                            key={step}
+                            className={`rounded-full transition-colors ${
+                              score >= step ? tone.split(' ')[0] : 'bg-slate-200/80 dark:bg-white/10'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <p className={`text-[10px] font-semibold ${tone.split(' ').slice(1).join(' ')}`}>
+                        Força da senha: {label}
+                      </p>
+                    </div>
+                  )
+                })()}
               </div>
               <div>
                 <label htmlFor="pw-confirm" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

@@ -95,6 +95,8 @@ function MonyValuerContent() {
   const [quickTicker, setQuickTicker] = useState('')
 
   const [radar, setRadar] = useState<RadarPayload | null>(null)
+  const [sortCol, setSortCol] = useState<'score' | 'margin' | 'dy' | 'roe'>('score')
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
   const [allUniverse, setAllUniverse] = useState<ValuerAsset[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -179,6 +181,38 @@ function MonyValuerContent() {
     const t = setTimeout(loadRadar, 150)
     return () => clearTimeout(t)
   }, [loadRadar])
+
+  const sortedRadarItems = useMemo(() => {
+    const list = [...(radar?.items || [])]
+    list.sort((a, b) => {
+      const av =
+        sortCol === 'margin'
+          ? a.margin_of_safety_pct
+          : sortCol === 'dy'
+            ? a.dy_12m
+            : sortCol === 'roe'
+              ? a.roe
+              : a.score
+      const bv =
+        sortCol === 'margin'
+          ? b.margin_of_safety_pct
+          : sortCol === 'dy'
+            ? b.dy_12m
+            : sortCol === 'roe'
+              ? b.roe
+              : b.score
+      return sortDir === 'desc' ? (bv || 0) - (av || 0) : (av || 0) - (bv || 0)
+    })
+    return list
+  }, [radar?.items, sortCol, sortDir])
+
+  const toggleSort = (col: 'score' | 'margin' | 'dy' | 'roe') => {
+    if (sortCol === col) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
+    else {
+      setSortCol(col)
+      setSortDir('desc')
+    }
+  }
 
   const universeByTicker = useMemo(() => {
     const map: Record<string, ValuerAsset> = {}
@@ -504,16 +538,32 @@ function MonyValuerContent() {
                     <th className="p-3 text-right">Bazin ({minDyBazin}%)</th>
                     <th className="p-3 text-right">Graham / VPA</th>
                     <th className="p-3 text-right">Consenso</th>
-                    <th className="p-3 text-center">Margem / Status</th>
-                    <th className="p-3 text-right">DY 12m</th>
+                    <th className="p-3 text-center">
+                      <button type="button" onClick={() => toggleSort('margin')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        Margem / Status {sortCol === 'margin' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
+                    <th className="p-3 text-right">
+                      <button type="button" onClick={() => toggleSort('dy')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        DY 12m {sortCol === 'dy' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
                     <th className="p-3 text-right">P/L · P/VP</th>
-                    <th className="p-3 text-right">ROE</th>
-                    <th className="p-3 text-center">Score</th>
+                    <th className="p-3 text-right">
+                      <button type="button" onClick={() => toggleSort('roe')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        ROE {sortCol === 'roe' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
+                    <th className="p-3 text-center">
+                      <button type="button" onClick={() => toggleSort('score')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        Score {sortCol === 'score' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
                     <th className="p-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">
-                  {(radar?.items || []).map((a) => {
+                  {sortedRadarItems.map((a) => {
                     const inWatch = watchlist.some((w) => w.ticker === a.ticker)
                     const inCmp = compareTickers.includes(a.ticker)
                     return (
@@ -603,7 +653,7 @@ function MonyValuerContent() {
                                   : 'text-slate-400 hover:text-amber-500 hover:bg-white/60 dark:hover:bg-white/10'
                               }`}
                             >
-                              <Star className="w-3.5 h-3.5" />
+                              <Star className={`w-3.5 h-3.5 ${inWatch ? 'fill-amber-400 mony-check-pop' : ''}`} />
                             </button>
                             <button
                               type="button"

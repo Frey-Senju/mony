@@ -420,9 +420,11 @@ function AnnualContent() {
               const isBest = bestMonth && bestMonth.month === m.month
               const isWorst = worstMonth && worstMonth.month === m.month && worstMonth.month !== bestMonth?.month
               return (
-                <div
+                <Link
                   key={m.ym}
-                  className={`rounded-xl px-2 py-1.5 border text-center text-[10px] ${
+                  href="/dashboard/reports"
+                  title={`${m.fullLabel}/${year} · Taxa de economia: ${m.savingsPct}% · Saldo: ${fmtBRL(m.net)}`}
+                  className={`rounded-xl px-2 py-1.5 border text-center text-[10px] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
                     !hasData
                       ? 'bg-white/35 dark:bg-white/5 border-white/40 dark:border-white/10 text-slate-400'
                       : m.net >= 0
@@ -434,7 +436,7 @@ function AnnualContent() {
                   <span className="block font-semibold tabular-nums">
                     {hasData ? `${m.savingsPct}%` : '—'}
                   </span>
-                </div>
+                </Link>
               )
             })}
           </div>

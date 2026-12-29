@@ -839,7 +839,7 @@ function InvestmentsContent() {
                     type="button"
                     onClick={() => setDossierTicker(asset.ticker)}
                     style={{ flexGrow: Math.round(weight), flexBasis: `${Math.max(110, Math.round(weight * 5))}px` }}
-                    className={`rounded-xl p-3 text-left border transition hover:scale-[1.01] ${
+                    className={`rounded-xl p-3 text-left border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                       isUp
                         ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-900 dark:text-emerald-100'
                         : 'bg-rose-500/12 border-rose-500/30 text-rose-900 dark:text-rose-100'
