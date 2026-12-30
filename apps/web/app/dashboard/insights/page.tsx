@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 import { TrendChart, formatMonthLabel, type MonthDataPoint } from '@/components/insights/TrendChart'
 import { AnomalyAlert } from '@/components/insights/AnomalyAlert'
 import { SpendingXRayAndReview } from '@/components/insights/SpendingXRayAndReview'
@@ -177,26 +178,36 @@ function InsightsContent() {
           {/* Score Card */}
           <div className="lg:col-span-5 glass-panel flex flex-col justify-between gap-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Mony Health Score · {health.month_label}
-                </p>
-                <div className="flex items-baseline gap-3 mt-2">
-                  <span className="text-5xl font-extrabold text-slate-900 dark:text-white">
-                    {health.score}
-                  </span>
-                  <span className="text-sm text-slate-500 dark:text-slate-400">/ 100</span>
-                  <span
-                    className={`px-3 py-1 rounded-full text-sm font-bold ${
-                      health.score >= 80
-                        ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
-                        : health.score >= 60
-                        ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
-                        : 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300'
-                    }`}
-                  >
-                    Nota {health.grade}
-                  </span>
+              <div className="flex items-center gap-4">
+                <CircularProgressRing
+                  percentage={health.score}
+                  size={80}
+                  strokeWidth={7}
+                  color={health.score >= 80 ? '#10b981' : health.score >= 60 ? '#0071E3' : '#f59e0b'}
+                  label={`${health.score}`}
+                  ariaLabel={`Health Score ${health.score} de 100`}
+                />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Mony Health Score · {health.month_label}
+                  </p>
+                  <div className="flex items-baseline gap-2.5 mt-1.5">
+                    <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
+                      {health.score}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">/ 100</span>
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        health.score >= 80
+                          ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+                          : health.score >= 60
+                          ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
+                          : 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      Nota {health.grade}
+                    </span>
+                  </div>
                 </div>
               </div>
               <Sparkles className="w-6 h-6 text-violet-500 shrink-0" aria-hidden="true" />

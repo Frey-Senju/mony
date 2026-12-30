@@ -105,10 +105,12 @@ function AccountsContent() {
 
   // Open Finance & AI Audit summary
   const [audit, setAudit] = useState<AccountsAudit | null>(null)
+  const hasLoadedRef = React.useRef(false)
 
   const fetchAccounts = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const res = await fetch(`${API_URL}/accounts`, {
@@ -117,10 +119,11 @@ function AccountsContent() {
       if (!res.ok) throw new Error('Falha ao carregar contas')
       const data = await res.json()
       setAccounts(Array.isArray(data) ? data : data.items ?? [])
+      hasLoadedRef.current = true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao buscar contas')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
     // The AI audit is auxiliary: its failure must never blank the accounts list.
     try {
@@ -293,6 +296,15 @@ function AccountsContent() {
   }
 
   const totalBalance = accounts.reduce((acc, a) => acc + Number(a.balance || 0), 0)
+  const liquidBankTotal = accounts
+    .filter((a) => a.type === 'checking' || a.type === 'savings' || a.type === 'cash')
+    .reduce((s, a) => s + Number(a.balance || 0), 0)
+  const creditCardsTotal = accounts
+    .filter((a) => a.type === 'credit_card')
+    .reduce((s, a) => s + Number(a.balance || 0), 0)
+  const investmentsTotal = accounts
+    .filter((a) => a.type === 'investment')
+    .reduce((s, a) => s + Number(a.balance || 0), 0)
   const positiveAccounts = accounts.filter((a) => Number(a.balance || 0) > 0)
   const positiveTotal = positiveAccounts.reduce((s, a) => s + Number(a.balance || 0), 0)
   const filteredCategories = catSearch.trim()
@@ -447,6 +459,36 @@ function AccountsContent() {
               </div>
             </div>
 
+            {/* 3 Clear Visual Bands: Liquid Banks vs Credit Cards vs Investments */}
+            {accounts.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/40 dark:border-white/10">
+                <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-4 py-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    🏦 Dinheiro nos Bancos
+                  </p>
+                  <p className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white mt-0.5 money-value">
+                    R$ {liquidBankTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-rose-500/10 border border-rose-500/20 px-4 py-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                    💳 Cartões de Crédito
+                  </p>
+                  <p className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white mt-0.5 money-value">
+                    R$ {creditCardsTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-indigo-500/10 border border-indigo-500/20 px-4 py-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    📈 Investimentos
+                  </p>
+                  <p className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white mt-0.5 money-value">
+                    R$ {investmentsTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {positiveAccounts.length > 1 && positiveTotal > 0 && (
               <div className="space-y-2 pt-2 border-t border-white/40 dark:border-white/10">
                 <div className="flex h-3 w-full rounded-full overflow-hidden bg-slate-200/70 dark:bg-white/10 gap-0.5">
@@ -512,7 +554,7 @@ function AccountsContent() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {accounts.map((acct) => (
-                <div key={acct.id} className="glass-card p-5 flex flex-col justify-between gap-4">
+                <div key={acct.id} className="group glass-card p-5 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span
@@ -932,7 +974,27 @@ function AccountsContent() {
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value
+                    setName(nextName)
+                    if (!editing) {
+                      const lower = nextName.toLowerCase()
+                      const bankColors: Array<[RegExp, string]> = [
+                        [/nubank|\bnu\b/, '#820AD1'],
+                        [/ita[uú]/, '#EC7000'],
+                        [/inter/, '#FF7A00'],
+                        [/btg/, '#0A2240'],
+                        [/santander/, '#EC0000'],
+                        [/bradesco/, '#CC092F'],
+                        [/c6/, '#1E293B'],
+                        [/\bxp\b/, '#CA8A04'],
+                        [/caixa/, '#005CA9'],
+                        [/banco do brasil|\bbb\b/, '#EAB308'],
+                      ]
+                      const match = bankColors.find(([re]) => re.test(lower))
+                      if (match) setColor(match[1])
+                    }
+                  }}
                   placeholder="Ex: Conta Corrente Nubank"
                   className="input-base"
                 />

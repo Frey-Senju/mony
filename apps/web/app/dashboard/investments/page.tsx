@@ -215,10 +215,12 @@ function InvestmentsContent() {
   })
 
   const [submitting, setSubmitting] = useState(false)
+  const hasLoadedRef = React.useRef(false)
 
   const loadAll = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [pRes, tRes, dRes, vRes] = await Promise.all([
         fetch(`${API_URL}/investments/portfolio`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -226,7 +228,10 @@ function InvestmentsContent() {
         fetch(`${API_URL}/investments/dividends`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_URL}/valuer/portfolio-valuation`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
       ])
-      if (pRes.ok) setPortfolio(await pRes.json())
+      if (pRes.ok) {
+        setPortfolio(await pRes.json())
+        hasLoadedRef.current = true
+      }
       if (tRes.ok) setTrades(await tRes.json())
       if (dRes.ok) setDividends(await dRes.json())
       if (vRes?.ok) {
@@ -236,7 +241,7 @@ function InvestmentsContent() {
     } catch {
       setError('Falha ao carregar carteira de investimentos.')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 
@@ -737,7 +742,7 @@ function InvestmentsContent() {
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">Alocação por Classe de Ativo</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
               <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <PieChart>
                     <Pie
                       data={portfolio.allocation_by_class}
@@ -755,21 +760,37 @@ function InvestmentsContent() {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="space-y-2 text-xs">
-                {portfolio.allocation_by_class.map((entry, idx) => (
-                  <div key={entry.asset_class} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                      />
-                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">
-                        {entry.label}
+              <div className="space-y-1.5 text-xs">
+                {portfolio.allocation_by_class.map((entry, idx) => {
+                  const isActive = classFilter === entry.asset_class
+                  return (
+                    <button
+                      key={entry.asset_class}
+                      type="button"
+                      onClick={() => {
+                        setClassFilter(isActive ? 'all' : entry.asset_class)
+                        setViewTab('assets')
+                      }}
+                      title="Clique para filtrar ativos desta classe"
+                      className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg transition text-left ${
+                        isActive
+                          ? 'bg-blue-500/15 ring-1 ring-blue-500/40'
+                          : 'hover:bg-white/60 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                        />
+                        <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                          {entry.label}
+                        </span>
                       </span>
-                    </span>
-                    <span className="font-bold tabular-nums shrink-0">{entry.pct}%</span>
-                  </div>
-                ))}
+                      <span className="font-bold tabular-nums shrink-0">{entry.pct}%</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -782,7 +803,7 @@ function InvestmentsContent() {
               </span>
             </div>
             <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={portfolio.monthly_dividends_12m}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -801,6 +822,78 @@ function InvestmentsContent() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* EPIC-017 Wave 3: Proportional Portfolio Treemap Strip */}
+      {portfolio && portfolio.assets.length > 0 && (
+        <section className="glass-card p-5 space-y-3" aria-label="Mapa proporcional da carteira">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Mapa da Carteira (Top Posições por Peso &amp; Performance)
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Clique em qualquer bloco para abrir o Raio-X fundamentalista no Valuer
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {(() => {
+                const highConc = portfolio.assets.filter((a) => (a.portfolio_pct || 0) > 15)
+                if (highConc.length === 0) return null
+                return (
+                  <span
+                    title={`Ativos acima de 15% da carteira: ${highConc.map((a) => `${a.ticker} (${a.portfolio_pct.toFixed(1)}%)`).join(', ')}`}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                  >
+                    ⚠ {highConc.length} ativo(s) &gt; 15% da carteira
+                  </span>
+                )
+              })()}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {portfolio.assets.length} ativo(s)
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[...portfolio.assets]
+              .sort((a, b) => (b.portfolio_pct || 0) - (a.portfolio_pct || 0))
+              .slice(0, 12)
+              .map((asset) => {
+                const weight = Math.max(8, Math.min(34, asset.portfolio_pct || 10))
+                const isUp = (asset.gain_pct || 0) >= 0
+                return (
+                  <button
+                    key={asset.id}
+                    type="button"
+                    onClick={() => setDossierTicker(asset.ticker)}
+                    style={{ flexGrow: Math.round(weight), flexBasis: `${Math.max(110, Math.round(weight * 5))}px` }}
+                    className={`rounded-xl p-3 text-left border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                      isUp
+                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-900 dark:text-emerald-100'
+                        : 'bg-rose-500/12 border-rose-500/30 text-rose-900 dark:text-rose-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-extrabold">{asset.ticker}</span>
+                      <span className="text-[10px] font-bold opacity-80 tabular-nums">
+                        {(asset.portfolio_pct || 0).toFixed(1)}%
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-bold mt-1 tabular-nums money-value">
+                      {brl(asset.current_value)}
+                    </p>
+                    <p
+                      className={`text-[10px] font-semibold tabular-nums ${
+                        isUp ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {pct(asset.gain_pct)}
+                    </p>
+                  </button>
+                )
+              })}
           </div>
         </section>
       )}

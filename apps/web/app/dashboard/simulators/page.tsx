@@ -1044,6 +1044,31 @@ function SimulatorsContent() {
               </div>
             </div>
 
+            {/* EPIC-020 Wave 4: 1-Click Goal Plan Presets */}
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+              <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1">Planos rápidos:</span>
+              {[
+                { label: '🎯 Primeiro R$ 100k', cap: 5000, rate: 1.0, pmt: 1200, yrs: 5 },
+                { label: '🚀 R$ 500k em 10 anos', cap: 15000, rate: 1.05, pmt: 2000, yrs: 10 },
+                { label: '💎 R$ 1 Milhão', cap: 25000, rate: 1.1, pmt: 2500, yrs: 13 },
+                { label: '🏝️ Renda R$ 5k/mês', cap: 30000, rate: 1.0, pmt: 3000, yrs: 11 },
+              ].map((g) => (
+                <button
+                  key={g.label}
+                  type="button"
+                  onClick={() => {
+                    setInitialCapital(g.cap)
+                    setMonthlyRatePct(g.rate)
+                    setMonthlyContribution(g.pmt)
+                    setInvestYears(g.yrs)
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 border border-white/60 dark:border-white/15 text-slate-700 dark:text-slate-200 font-semibold hover:bg-white/85 dark:hover:bg-white/15 transition"
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <label className="space-y-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Capital Inicial (R$)</span>
@@ -1054,6 +1079,16 @@ function SimulatorsContent() {
                   value={initialCapital}
                   onChange={(e) => setInitialCapital(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
+                />
+                <input
+                  type="range"
+                  aria-label="Ajustar capital inicial"
+                  min={0}
+                  max={250000}
+                  step={1000}
+                  value={Math.min(250000, initialCapital)}
+                  onChange={(e) => setInitialCapital(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
                 />
               </label>
               <label className="space-y-1 text-xs">
@@ -1067,6 +1102,16 @@ function SimulatorsContent() {
                   onChange={(e) => setMonthlyRatePct(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
                 />
+                <input
+                  type="range"
+                  aria-label="Ajustar taxa mensal"
+                  min={0.1}
+                  max={5}
+                  step={0.05}
+                  value={Math.min(5, monthlyRatePct)}
+                  onChange={(e) => setMonthlyRatePct(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
+                />
               </label>
               <label className="space-y-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Aporte Mensal (R$)</span>
@@ -1077,6 +1122,16 @@ function SimulatorsContent() {
                   value={monthlyContribution}
                   onChange={(e) => setMonthlyContribution(Math.max(0, Number(e.target.value) || 0))}
                   className="input-base"
+                />
+                <input
+                  type="range"
+                  aria-label="Ajustar aporte mensal"
+                  min={0}
+                  max={20000}
+                  step={250}
+                  value={Math.min(20000, monthlyContribution)}
+                  onChange={(e) => setMonthlyContribution(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
                 />
               </label>
               <label className="space-y-1 text-xs">
@@ -1110,6 +1165,16 @@ function SimulatorsContent() {
                   value={investYears}
                   onChange={(e) => setInvestYears(Math.min(20, Math.max(1, Number(e.target.value) || 10)))}
                   className="input-base"
+                />
+                <input
+                  type="range"
+                  aria-label="Ajustar horizonte em anos"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={investYears}
+                  onChange={(e) => setInvestYears(Number(e.target.value))}
+                  className="w-full accent-blue-600 h-1.5"
                 />
               </label>
             </div>
@@ -1165,11 +1230,23 @@ function SimulatorsContent() {
 
           {/* Growth Area Chart */}
           <div className="glass-card p-5 space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Evolução Patrimonial: Aportes vs. Juros Compostos
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Evolução Patrimonial: Aportes vs. Juros Compostos
+              </h3>
+              {(() => {
+                const crossover = investResult.chartPoints.find((pt) => pt.juros > pt.aportado)
+                if (!crossover) return null
+                return (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    Ponto de Virada (Juros &gt; Aporte): {crossover.label}
+                  </span>
+                )
+              })()}
+            </div>
             <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={investResult.chartPoints} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
                   <XAxis dataKey="label" tick={{ fontSize: 12 }} />

@@ -23,6 +23,7 @@ import {
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { useAuth } from '@/stores/auth/useAuth'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 import {
   fmtBrl,
   fmtPct,
@@ -94,6 +95,9 @@ function MonyValuerContent() {
   const [quickTicker, setQuickTicker] = useState('')
 
   const [radar, setRadar] = useState<RadarPayload | null>(null)
+  const [sortCol, setSortCol] = useState<'score' | 'margin' | 'dy' | 'roe'>('score')
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
+  const [onlyBelowCeiling, setOnlyBelowCeiling] = useState(false)
   const [allUniverse, setAllUniverse] = useState<ValuerAsset[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -141,9 +145,12 @@ function MonyValuerContent() {
     document.title = 'Mony Valuer · Preço Teto, Radar B3, Bola de Neve & Backtest'
   }, [])
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadRadar = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const qs = new URLSearchParams({
         preset,
@@ -161,12 +168,13 @@ function MonyValuerContent() {
       if (res.ok) {
         const d: RadarPayload = await res.json()
         setRadar(d)
+        hasLoadedRef.current = true
         if (preset === 'all' && !minDy && !maxPl && !maxPvp && !minRoe && !search.trim()) {
           setAllUniverse(d.items)
         }
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, preset, minDyBazin, minDy, maxPl, maxPvp, minRoe, search])
 
@@ -174,6 +182,39 @@ function MonyValuerContent() {
     const t = setTimeout(loadRadar, 150)
     return () => clearTimeout(t)
   }, [loadRadar])
+
+  const sortedRadarItems = useMemo(() => {
+    const base = radar?.items || []
+    const list = onlyBelowCeiling ? base.filter((a) => (a.margin_of_safety_pct || 0) > 0) : [...base]
+    list.sort((a, b) => {
+      const av =
+        sortCol === 'margin'
+          ? a.margin_of_safety_pct
+          : sortCol === 'dy'
+            ? a.dy_12m
+            : sortCol === 'roe'
+              ? a.roe
+              : a.score
+      const bv =
+        sortCol === 'margin'
+          ? b.margin_of_safety_pct
+          : sortCol === 'dy'
+            ? b.dy_12m
+            : sortCol === 'roe'
+              ? b.roe
+              : b.score
+      return sortDir === 'desc' ? (bv || 0) - (av || 0) : (av || 0) - (bv || 0)
+    })
+    return list
+  }, [radar?.items, sortCol, sortDir, onlyBelowCeiling])
+
+  const toggleSort = (col: 'score' | 'margin' | 'dy' | 'roe') => {
+    if (sortCol === col) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
+    else {
+      setSortCol(col)
+      setSortDir('desc')
+    }
+  }
 
   const universeByTicker = useMemo(() => {
     const map: Record<string, ValuerAsset> = {}
@@ -448,6 +489,56 @@ function MonyValuerContent() {
             </div>
           </div>
 
+          {/* EPIC-017 Wave 3: Visual Radar Opportunity Strip */}
+          {radar && radar.universe_count > 0 && (
+            <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <CircularProgressRing
+                  percentage={Math.round((radar.below_ceiling_count / Math.max(1, radar.universe_count)) * 100)}
+                  size={48}
+                  strokeWidth={5}
+                  color="#10b981"
+                  label={`${Math.round((radar.below_ceiling_count / Math.max(1, radar.universe_count)) * 100)}%`}
+                />
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    {radar.below_ceiling_count} de {radar.universe_count} ativos abaixo do Preço Teto
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    DY médio filtrado: <strong className="text-emerald-600 dark:text-emerald-400">{fmtPct(radar.avg_dy_matched)}</strong> · {radar.matched_count} ativo(s) exibidos
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setOnlyBelowCeiling((v) => !v)}
+                  aria-pressed={onlyBelowCeiling}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    onlyBelowCeiling
+                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                      : 'bg-white/60 dark:bg-white/10 border-white/60 dark:border-white/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10'
+                  }`}
+                >
+                  {onlyBelowCeiling ? '✓ Apenas abaixo do teto' : 'Filtrar abaixo do teto'}
+                </button>
+                {(radar.items || []).slice(0, 3).map((top) => (
+                  <button
+                    key={top.ticker}
+                    type="button"
+                    onClick={() => setDossierTicker(top.ticker)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/60 dark:bg-white/10 border border-white/60 dark:border-white/15 text-xs hover:bg-white/80 transition inline-flex items-center gap-1.5"
+                  >
+                    <span className="font-extrabold text-slate-900 dark:text-white">{top.ticker}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      Score {top.score}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Ranked Valuation Table */}
           {loading && !radar ? (
             <div className="h-96 glass-panel animate-pulse" />
@@ -461,16 +552,32 @@ function MonyValuerContent() {
                     <th className="p-3 text-right">Bazin ({minDyBazin}%)</th>
                     <th className="p-3 text-right">Graham / VPA</th>
                     <th className="p-3 text-right">Consenso</th>
-                    <th className="p-3 text-center">Margem / Status</th>
-                    <th className="p-3 text-right">DY 12m</th>
+                    <th className="p-3 text-center">
+                      <button type="button" onClick={() => toggleSort('margin')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        Margem / Status {sortCol === 'margin' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
+                    <th className="p-3 text-right">
+                      <button type="button" onClick={() => toggleSort('dy')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        DY 12m {sortCol === 'dy' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
                     <th className="p-3 text-right">P/L · P/VP</th>
-                    <th className="p-3 text-right">ROE</th>
-                    <th className="p-3 text-center">Score</th>
+                    <th className="p-3 text-right">
+                      <button type="button" onClick={() => toggleSort('roe')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        ROE {sortCol === 'roe' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
+                    <th className="p-3 text-center">
+                      <button type="button" onClick={() => toggleSort('score')} className="hover:text-slate-900 dark:hover:text-white font-semibold">
+                        Score {sortCol === 'score' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                      </button>
+                    </th>
                     <th className="p-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">
-                  {(radar?.items || []).map((a) => {
+                  {sortedRadarItems.map((a) => {
                     const inWatch = watchlist.some((w) => w.ticker === a.ticker)
                     const inCmp = compareTickers.includes(a.ticker)
                     return (
@@ -509,9 +616,21 @@ function MonyValuerContent() {
                           {fmtBrl(a.consensus_price)}
                         </td>
                         <td className="p-3 text-center whitespace-nowrap">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${verdictBadgeClasses(a.verdict)}`}>
-                            {fmtPct(a.margin_of_safety_pct, true)} · {a.verdict_label}
-                          </span>
+                          <div className="inline-flex flex-col items-center gap-1 min-w-[116px]">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${verdictBadgeClasses(a.verdict)}`}>
+                              {fmtPct(a.margin_of_safety_pct, true)} · {a.verdict_label}
+                            </span>
+                            <div className="w-24 h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden" aria-hidden="true">
+                              <div
+                                className={`h-full rounded-full ${
+                                  a.margin_of_safety_pct >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(8, Math.abs(a.margin_of_safety_pct) * 2))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
                         </td>
                         <td className="p-3 text-right font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                           {fmtPct(a.dy_12m)}
@@ -548,7 +667,7 @@ function MonyValuerContent() {
                                   : 'text-slate-400 hover:text-amber-500 hover:bg-white/60 dark:hover:bg-white/10'
                               }`}
                             >
-                              <Star className="w-3.5 h-3.5" />
+                              <Star className={`w-3.5 h-3.5 ${inWatch ? 'fill-amber-400 mony-check-pop' : ''}`} />
                             </button>
                             <button
                               type="button"

@@ -92,6 +92,7 @@ function RecurringContent() {
   const [deleteTarget, setDeleteTarget] = useState<RecurringRule | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [filterTab, setFilterTab] = useState<'all' | 'income' | 'expense' | 'pending'>('all')
+  const [selectedDayFilter, setSelectedDayFilter] = useState<number | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -105,12 +106,13 @@ function RecurringContent() {
 
   const filteredRules = React.useMemo(() => {
     return rules.filter((r) => {
+      if (selectedDayFilter !== null && Number(r.day_of_month) !== selectedDayFilter) return false
       if (filterTab === 'income') return r.type === 'income'
       if (filterTab === 'expense') return r.type === 'expense'
       if (filterTab === 'pending') return r.is_active && !r.generated_this_month
       return true
     })
-  }, [rules, filterTab])
+  }, [rules, filterTab, selectedDayFilter])
 
   const annualizedCost = (r: RecurringRule): number => {
     const amt = Number(r.amount) || 0
@@ -134,9 +136,12 @@ function RecurringContent() {
     day_of_month: 5,
   })
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadData = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [recRes, acctRes] = await Promise.all([
         fetch(`${API_URL}/recurring`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -147,12 +152,13 @@ function RecurringContent() {
         setRules(d.items || [])
         setSummary(d.summary)
         setCurrentMonth(d.month || '')
+        hasLoadedRef.current = true
       }
       if (acctRes.ok) {
         const aData = await acctRes.json()
         const list: AccountOption[] = Array.isArray(aData) ? aData : aData.items || []
         setAccounts(list)
-        if (list.length > 0 && !form.account_id) {
+        if (list.length > 0) {
           const def = list.find((a) => a.is_default) || list[0]
           setForm((prev) => ({ ...prev, account_id: prev.account_id || def.id }))
         }
@@ -160,9 +166,9 @@ function RecurringContent() {
     } catch {
       setError('Erro ao carregar recorrências.')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
-  }, [token, form.account_id])
+  }, [token])
 
   useEffect(() => {
     loadData()
@@ -434,7 +440,7 @@ function RecurringContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="glass-card p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Receitas Fixas / mês</p>
-          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 money-value">
             {formatBRL(summary.monthly_fixed_income)}
           </p>
         </div>
@@ -449,7 +455,7 @@ function RecurringContent() {
         </div>
         <div className="glass-card p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Fixo Previsto</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 money-value">
             {formatBRL(summary.monthly_fixed_net)}
           </p>
         </div>
@@ -460,6 +466,89 @@ function RecurringContent() {
           </p>
         </div>
       </div>
+
+      {/* EPIC-017 Wave 2: 1-31 Month Due-Date Concentration Timeline */}
+      {!loading && rules.length > 0 && (() => {
+        const todayDay = new Date().getDate()
+        const byDay = new Map<number, { out: number; inc: number; count: number }>()
+        for (const r of rules) {
+          if (!r.is_active) continue
+          const d = Math.max(1, Math.min(31, Number(r.day_of_month) || 1))
+          const prev = byDay.get(d) || { out: 0, inc: 0, count: 0 }
+          if (r.type === 'income') prev.inc += Number(r.amount || 0)
+          else prev.out += Number(r.amount || 0)
+          prev.count += 1
+          byDay.set(d, prev)
+        }
+        const maxDayAmt = Math.max(
+          ...Array.from(byDay.values()).map((v) => Math.max(v.out, v.inc)),
+          1
+        )
+        return (
+          <section className="glass-card p-4 space-y-2.5" aria-label="Linha do tempo de vencimentos do mês">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800 dark:text-slate-100">
+                Linha do Tempo de Vencimentos (Dias 1–31)
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="mony-live-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
+                </span>
+                Hoje: dia {todayDay}
+              </span>
+            </div>
+            <div className="grid grid-cols-31 gap-1 items-end h-14 pt-2" style={{ gridTemplateColumns: 'repeat(31, minmax(0, 1fr))' }}>
+              {Array.from({ length: 31 }, (_, idx) => {
+                const day = idx + 1
+                const info = byDay.get(day)
+                const isToday = day === todayDay
+                const heightPct = info
+                  ? Math.max(18, Math.round((Math.max(info.out, info.inc) / maxDayAmt) * 100))
+                  : 8
+                const barTone = !info
+                  ? 'bg-slate-200/70 dark:bg-white/10'
+                  : info.out > 0 && info.inc > 0
+                    ? 'bg-indigo-500'
+                    : info.inc > 0
+                      ? 'bg-emerald-500'
+                      : 'bg-rose-500'
+                const isFilteredDay = selectedDayFilter === day
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => setSelectedDayFilter((curr) => (curr === day ? null : day))}
+                    title={
+                      info
+                        ? `Dia ${day}: ${info.count} conta(s)${info.out > 0 ? ` · Saídas ${formatBRL(info.out)}` : ''}${info.inc > 0 ? ` · Entradas ${formatBRL(info.inc)}` : ''} (clique para filtrar)`
+                        : `Dia ${day}: sem vencimentos`
+                    }
+                    className="flex flex-col items-center justify-end h-full gap-0.5 cursor-pointer group"
+                  >
+                    <div
+                      className={`w-full rounded-t-sm transition-all ${barTone} ${
+                        isFilteredDay
+                          ? 'ring-2 ring-emerald-500 scale-y-105'
+                          : isToday
+                            ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900'
+                            : 'group-hover:opacity-80'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </button>
+                )
+              })}
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-400 tabular-nums">
+              <span>Dia 1</span>
+              <span>Dia 10</span>
+              <span>Dia 20</span>
+              <span>Dia 31</span>
+            </div>
+          </section>
+        )
+      })()}
 
       {/* Quick Filter Pills */}
       {!loading && rules.length > 0 && (
@@ -485,6 +574,16 @@ function RecurringContent() {
               {label}
             </button>
           ))}
+          {selectedDayFilter !== null && (
+            <button
+              type="button"
+              onClick={() => setSelectedDayFilter(null)}
+              className="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1"
+            >
+              Dia {selectedDayFilter}
+              <X className="w-3 h-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 

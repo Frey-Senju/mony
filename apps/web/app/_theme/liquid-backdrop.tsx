@@ -48,33 +48,18 @@ export function LiquidGlassBackdrop() {
   }, [pathname]);
 
   return (
-    <>
-      <svg aria-hidden="true" className="pointer-events-none fixed h-0 w-0 overflow-hidden" focusable="false">
-        <defs>
-          <filter id="apple-liquid-refract" x="-10%" y="-10%" width="120%" height="120%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="noise" />
-            <feGaussianBlur in="noise" stdDeviation="3" result="softNoise" />
-            <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="12" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-        </defs>
-      </svg>
-
-      <div
-        aria-hidden="true"
-        data-route={pathname}
-        className="apple-ambient-canvas"
-        style={cameraStyle}
-      >
-        <div className="apple-ambient-stage">
-          <div className="liquid-orb liquid-orb-1" />
-          <div className="liquid-orb liquid-orb-2" />
-          <div className="liquid-orb liquid-orb-3" />
-          <div className="liquid-ribbon liquid-ribbon-1" />
-          <div className="liquid-ribbon liquid-ribbon-2" />
-          <div className="liquid-ribbon liquid-ribbon-3" />
-        </div>
-        <div key={pathname} className="liquid-route-sweep" />
+    <div
+      aria-hidden="true"
+      data-route={pathname}
+      className="apple-ambient-canvas"
+      style={cameraStyle}
+    >
+      <div className="apple-ambient-stage">
+        <div className="liquid-orb liquid-orb-1" />
+        <div className="liquid-orb liquid-orb-2" />
+        <div className="liquid-orb liquid-orb-3" />
+        <div className="liquid-ribbon liquid-ribbon-1" />
       </div>
-    </>
+    </div>
   );
 }

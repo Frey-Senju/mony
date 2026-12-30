@@ -147,6 +147,27 @@ function getContextualPrompts(pathname: string | null): string[] {
       ...QUICK_PROMPTS.slice(0, 3),
     ]
   }
+  if (pathname.startsWith('/dashboard/valuer')) {
+    return [
+      'Quais ativos da minha carteira estão abaixo do Preço Teto?',
+      'Sugira onde aportar R$ 1.000 hoje com foco em dividendos',
+      ...QUICK_PROMPTS.slice(1, 3),
+    ]
+  }
+  if (pathname.startsWith('/dashboard/tax')) {
+    return [
+      'Resumo do que preciso declarar no IRPF este ano',
+      'Tenho alguma DARF pendente ou lucro isento abaixo de 20k?',
+      ...QUICK_PROMPTS.slice(0, 2),
+    ]
+  }
+  if (pathname.startsWith('/dashboard/workspaces')) {
+    return [
+      'Resumo das despesas compartilhadas do casal este mês',
+      'Como está o resultado DRE do meu espaço PJ/MEI?',
+      ...QUICK_PROMPTS.slice(0, 2),
+    ]
+  }
   return QUICK_PROMPTS
 }
 

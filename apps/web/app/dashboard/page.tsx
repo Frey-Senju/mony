@@ -1,16 +1,16 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowUp,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
   FileSpreadsheet,
   Landmark,
   LayoutGrid,
+  MoreHorizontal,
   Plus,
   Share2,
   SlidersHorizontal,
@@ -18,10 +18,11 @@ import {
   X,
 } from 'lucide-react'
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
-import { SummaryCards } from '@/components/dashboard/SummaryCards'
+import { DashboardHero } from '@/components/dashboard/DashboardHero'
+import { DashboardChartsShowcase } from '@/components/dashboard/DashboardChartsShowcase'
 import { EditableSpreadsheetTable } from '@/components/transactions/EditableSpreadsheetTable'
-import { FilterBar, PAYMENT_METHOD_LABELS } from '@/components/dashboard/FilterBar'
-import { Charts, type AnnualMonthPoint } from '@/components/dashboard/Charts'
+import { FilterBar } from '@/components/dashboard/FilterBar'
+import type { AnnualMonthPoint } from '@/components/dashboard/Charts'
 import { TransactionModal } from '@/components/dashboard/TransactionModal'
 import { StatementImportModal } from '@/components/transactions/StatementImportModal'
 import { VoiceQuickEntryButton } from '@/components/transactions/VoiceQuickEntryButton'
@@ -40,14 +41,21 @@ import { useBudgets } from '@/hooks/useBudgets'
 import { exportToCSV, exportToJSON, exportToHTML } from '@/utils/export'
 import { useAuth } from '@/stores/auth/useAuth'
 import { MobileHome } from '@/components/mobile/MobileHome'
+import {
+  listLinkedAccounts,
+  syncPluggyAccount,
+  type LinkedAccount,
+} from '@/lib/api/open-finance'
+import {
+  computeCommittedSummary,
+  computeUnifiedBankSummary,
+  type CreditCardSummaryItem,
+  type DashboardAccount,
+  type InstallmentProjectionPayload,
+  type RecurringRuleItem,
+} from '@/lib/dashboard/unifiedMetrics'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-
-interface Account {
-  id: string
-  name: string
-  balance?: number
-}
 
 interface MonthSummaryData {
   month: string
@@ -68,11 +76,6 @@ interface MonthSummaryData {
 const PT_MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
-]
-
-const PT_MONTHS_SHORT = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
 ]
 
 function getCurrentYearMonth(): string {
@@ -123,7 +126,6 @@ function DashboardContent() {
   const { categories, updateCategory, fetchCategories } = useCategories(accessToken)
   const { budgets } = useBudgets(accessToken)
 
-  // Billing / competency month switcher (defaults to current month; can toggle to "all months")
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentYearMonth())
   const [allMonthsMode, setAllMonthsMode] = useState(false)
   const [monthSummary, setMonthSummary] = useState<MonthSummaryData | null>(null)
@@ -132,9 +134,18 @@ function DashboardContent() {
   const [chartCategoryFilter, setChartCategoryFilter] = useState<string | null>(null)
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false)
   const spreadsheetRef = useRef<HTMLElement | null>(null)
+  const installmentsRef = useRef<HTMLElement | null>(null)
 
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [accounts, setAccounts] = useState<DashboardAccount[]>([])
   const [accountsLoading, setAccountsLoading] = useState(false)
+  const hasLoadedAccountsRef = useRef(false)
+  const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([])
+  const [creditCards, setCreditCards] = useState<CreditCardSummaryItem[]>([])
+  const [recurringRules, setRecurringRules] = useState<RecurringRuleItem[]>([])
+  const [installmentProjection, setInstallmentProjection] =
+    useState<InstallmentProjectionPayload | null>(null)
+  const [syncingBanks, setSyncingBanks] = useState(false)
+
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | undefined>()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -144,19 +155,21 @@ function DashboardContent() {
   const [bulkMonthValue, setBulkMonthValue] = useState(() => getCurrentYearMonth())
   const [confirmState, setConfirmState] = useState<{ mode: 'single' | 'bulk'; id?: string } | null>(null)
   const [showScrollTop, setShowScrollTop] = useState(false)
-  const [widgetMenuOpen, setWidgetMenuOpen] = useState(false)
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [importModalOpen, setImportModalOpen] = useState(false)
+  const [bulkCategoryId, setBulkCategoryId] = useState('')
   const [visibleWidgets, setVisibleWidgets] = useState({
-    summary: true,
+    hero: true,
+    charts: true,
     next7d: true,
     installments: true,
-    charts: true,
+    setup: false,
   })
 
   // Load saved widget visibility & ?month=YYYY-MM deep link (from Ctrl+K)
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('mony_dashboard_widgets_v1')
+      const saved = localStorage.getItem('mony_dashboard_widgets_v2')
       if (saved) setVisibleWidgets((prev) => ({ ...prev, ...JSON.parse(saved) }))
       const params = new URLSearchParams(window.location.search)
       const qMonth = params.get('month')
@@ -173,7 +186,7 @@ function DashboardContent() {
     setVisibleWidgets((prev) => {
       const next = { ...prev, [key]: !prev[key] }
       try {
-        localStorage.setItem('mony_dashboard_widgets_v1', JSON.stringify(next))
+        localStorage.setItem('mony_dashboard_widgets_v2', JSON.stringify(next))
       } catch {
         // ignore
       }
@@ -181,7 +194,6 @@ function DashboardContent() {
     })
   }
 
-  // Greeting based on local hour
   const greeting = (() => {
     const h = new Date().getHours()
     if (h < 12) return 'Bom dia'
@@ -189,16 +201,24 @@ function DashboardContent() {
     return 'Boa noite'
   })()
 
-  // Dynamic browser tab title
+  const firstName = user?.full_name ? user.full_name.trim().split(/\s+/)[0] : 'Usuário'
+  const activeMonthLabel = allMonthsMode ? 'Todos os meses' : formatYearMonthLabel(selectedMonth)
+
   useEffect(() => {
-    document.title = `Mony · ${allMonthsMode ? 'Todos os meses' : formatYearMonthLabel(selectedMonth)}`
-  }, [selectedMonth, allMonthsMode])
+    document.title = `Mony · ${activeMonthLabel}`
+  }, [activeMonthLabel])
 
   // Keyboard shortcuts: 'N' -> New Transaction, Alt+ArrowLeft/Right -> Prev/Next Month
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+      if (
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable)
+      ) {
         return
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowLeft') {
@@ -227,11 +247,11 @@ function DashboardContent() {
       window.removeEventListener('scroll', onScroll)
     }
   }, [])
-  const [bulkCategoryId, setBulkCategoryId] = useState('')
 
   const fetchAccounts = useCallback(async () => {
     if (!accessToken) return
-    setAccountsLoading(true)
+    const showLoading = !hasLoadedAccountsRef.current
+    if (showLoading) setAccountsLoading(true)
     try {
       const response = await fetch(`${API_URL}/accounts`, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -239,13 +259,71 @@ function DashboardContent() {
       if (response.ok) {
         const data = await response.json()
         setAccounts(Array.isArray(data) ? data : data.items || [])
+        hasLoadedAccountsRef.current = true
       }
     } catch (error) {
       console.error('Failed to fetch accounts:', error)
     } finally {
-      setAccountsLoading(false)
+      if (showLoading) setAccountsLoading(false)
     }
   }, [accessToken])
+
+  const fetchOpenFinanceAccounts = useCallback(async () => {
+    if (!accessToken) return
+    try {
+      const data = await listLinkedAccounts(accessToken)
+      setLinkedAccounts(Array.isArray(data) ? data : [])
+    } catch {
+      // Open Finance optional
+    }
+  }, [accessToken])
+
+  const fetchCreditCards = useCallback(async () => {
+    if (!accessToken) return
+    try {
+      const res = await fetch(`${API_URL}/credit-cards`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (res.ok) {
+        const body = await res.json()
+        setCreditCards(Array.isArray(body?.cards) ? body.cards : [])
+      }
+    } catch {
+      // silent fallback to monthSummary payment methods
+    }
+  }, [accessToken])
+
+  const fetchRecurringRules = useCallback(async () => {
+    if (!accessToken) return
+    try {
+      const res = await fetch(
+        `${API_URL}/recurring?month=${encodeURIComponent(selectedMonth)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      )
+      if (res.ok) {
+        const body = await res.json()
+        const list = Array.isArray(body) ? body : body?.rules || body?.items || []
+        setRecurringRules(list)
+      }
+    } catch {
+      // silent fallback
+    }
+  }, [accessToken, selectedMonth])
+
+  const fetchInstallmentProjection = useCallback(async () => {
+    if (!accessToken) return
+    try {
+      const res = await fetch(
+        `${API_URL}/transactions/installments/projection?start_month=${encodeURIComponent(selectedMonth)}&months=6`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      )
+      if (res.ok) {
+        setInstallmentProjection(await res.json())
+      }
+    } catch {
+      // silent fallback
+    }
+  }, [accessToken, selectedMonth])
 
   const fetchMonthSummary = useCallback(async () => {
     if (!accessToken) return
@@ -285,17 +363,21 @@ function DashboardContent() {
         }
       }
     } catch {
-      // silent fallback to client-side transactions
+      // silent fallback
     }
   }, [accessToken, activeYearForApi])
 
   useEffect(() => {
     fetchAccounts()
-  }, [fetchAccounts])
+    fetchOpenFinanceAccounts()
+    fetchCreditCards()
+  }, [fetchAccounts, fetchOpenFinanceAccounts, fetchCreditCards, refreshKey])
 
   useEffect(() => {
     fetchMonthSummary()
-  }, [fetchMonthSummary, refreshKey])
+    fetchRecurringRules()
+    fetchInstallmentProjection()
+  }, [fetchMonthSummary, fetchRecurringRules, fetchInstallmentProjection, refreshKey])
 
   useEffect(() => {
     fetchAnnualSeries()
@@ -325,10 +407,9 @@ function DashboardContent() {
     fetchTransactions(buildApiFilters(), 0, 1000)
   }, [filters, selectedMonth, allMonthsMode, fetchTransactions, buildApiFilters])
 
-  // Auto-refresh when transactions are imported via Mony IA Drawer
   useEffect(() => {
     const onImported = () => {
-      fetchTransactions(buildApiFilters(), 0, 1000)
+      fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
       fetchAccounts()
       setRefreshKey((k) => k + 1)
     }
@@ -336,7 +417,46 @@ function DashboardContent() {
     return () => window.removeEventListener('mony:transactions-updated', onImported)
   }, [fetchTransactions, fetchAccounts, buildApiFilters])
 
-  // Summary metrics: prefer exact server-side month summary (handles >20 paginated items!)
+  // Fast Open Finance unified bank balance sync
+  const handleSyncOpenFinanceBalances = useCallback(async () => {
+    if (!accessToken || syncingBanks) return
+    setSyncingBanks(true)
+    try {
+      const res = await fetch(`${API_URL}/open-finance/pluggy/refresh-balances`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (res.ok) {
+        const body = await res.json()
+        await Promise.all([fetchAccounts(), fetchOpenFinanceAccounts(), fetchCreditCards()])
+        const count = Number(body?.refreshed_accounts || 0)
+        dispatchToast(
+          count > 0
+            ? `Saldos atualizados via Open Finance (${count} conta${count > 1 ? 's' : ''})!`
+            : 'Saldos bancários verificados!',
+          'success'
+        )
+        return
+      }
+      // Fallback for older API deployments without /refresh-balances
+      const pluggyLinks = linkedAccounts.filter((a) => a.is_active && a.provider === 'pluggy')
+      for (const link of pluggyLinks) {
+        try {
+          await syncPluggyAccount(accessToken, link.id)
+        } catch {
+          // continue syncing other banks
+        }
+      }
+      await Promise.all([fetchAccounts(), fetchOpenFinanceAccounts(), fetchCreditCards()])
+      dispatchToast('Saldos bancários atualizados!', 'success')
+    } catch {
+      dispatchToast('Não foi possível sincronizar os bancos agora.', 'error')
+    } finally {
+      setSyncingBanks(false)
+    }
+  }, [accessToken, syncingBanks, linkedAccounts, fetchAccounts, fetchOpenFinanceAccounts, fetchCreditCards])
+
+  // Derived metrics
   const fallbackSpent = transactions
     .filter((t) => t.type === 'expense')
     .reduce((sum, t) => sum + Number(t.amount), 0)
@@ -346,17 +466,36 @@ function DashboardContent() {
 
   const totalSpent = monthSummary ? monthSummary.total_expenses : fallbackSpent
   const totalIncome = monthSummary ? monthSummary.total_income : fallbackIncome
-  const currentBalance = accounts.reduce((sum, account) => sum + Number(account.balance || 0), 0)
 
-  // Real budget progress computed from /budgets API
-  const budgetsExceeded = budgets.filter((b) => b.alert_level === 'exceeded').length
-  const budgetProgress =
-    budgets.length > 0
-      ? Math.round(
-          budgets.reduce((sum, b) => sum + Math.min(100, Number(b.percentage || 0)), 0) /
-            budgets.length
-        )
-      : 0
+  const unifiedBank = useMemo(
+    () => computeUnifiedBankSummary(accounts, linkedAccounts),
+    [accounts, linkedAccounts]
+  )
+
+  const committedSummary = useMemo(
+    () =>
+      computeCommittedSummary({
+        selectedMonth,
+        totalBankCash: unifiedBank.totalBankCash,
+        monthSummary: monthSummary || {
+          total_income: fallbackIncome,
+          total_expenses: fallbackSpent,
+        },
+        creditCards,
+        recurringRules,
+        installmentProjection,
+      }),
+    [
+      selectedMonth,
+      unifiedBank.totalBankCash,
+      monthSummary,
+      fallbackIncome,
+      fallbackSpent,
+      creditCards,
+      recurringRules,
+      installmentProjection,
+    ]
+  )
 
   const handleModalSave = async (data: Partial<Transaction>) => {
     try {
@@ -368,7 +507,7 @@ function DashboardContent() {
       setIsModalOpen(false)
       setSelectedTransaction(undefined)
       setRefreshKey((k) => k + 1)
-      await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+      await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
     } catch (error) {
       console.error('Failed to save transaction:', error)
       throw error
@@ -418,7 +557,7 @@ function DashboardContent() {
                     is_reconciled: deletedTx.is_reconciled,
                   })
                   setRefreshKey((k) => k + 1)
-                  await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+                  await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
                   dispatchToast(`"${deletedTx.description}" restaurado!`, 'success')
                 } catch {
                   dispatchToast('Não foi possível desfazer a exclusão.', 'error')
@@ -455,7 +594,7 @@ function DashboardContent() {
       setBulkCatModalOpen(false)
       setSelectedIds(new Set())
       dispatchToast('Categoria atualizada em lote!', 'success')
-      await fetchTransactions(buildApiFilters(), 0, 1000)
+      await fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
     } catch (error) {
       console.error('Failed to bulk categorize:', error)
     } finally {
@@ -484,7 +623,7 @@ function DashboardContent() {
       setSelectedIds(new Set())
       setRefreshKey((k) => k + 1)
       dispatchToast(`${count} lançamento(s) movido(s) para ${bulkMonthValue}!`, 'success')
-      await fetchTransactions(buildApiFilters(), 0, 1000)
+      await fetchTransactions(buildApiFilters(), 0, 1000, { silent: true })
     } catch (err) {
       dispatchToast(err instanceof Error ? err.message : 'Erro ao mover mês', 'error')
     } finally {
@@ -532,157 +671,206 @@ function DashboardContent() {
     setAllMonthsMode(false)
   }
 
+  const handleCopyWhatsApp = () => {
+    const text = [
+      `📊 *Mony · ${formatYearMonthLabel(selectedMonth)}*`,
+      `🏦 Dinheiro no Banco: ${formatBRL(unifiedBank.totalBankCash)}`,
+      `🧾 Comprometido: ${formatBRL(committedSummary.totalCommitted)}`,
+      `✨ Livre após compromissos: ${formatBRL(committedSummary.freeAfterCommitted)}`,
+      `💰 Receitas: ${formatBRL(totalIncome)} · 💸 Despesas: ${formatBRL(totalSpent)}`,
+    ].join('\n')
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => dispatchToast('Resumo do mês copiado para WhatsApp!', 'success'))
+      .catch(() => undefined)
+    setActionsMenuOpen(false)
+  }
+
   return (
     <div className="min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-8 space-y-4 lg:space-y-8">
-        {/* Início mobile enxuto (< lg): saldo/contas, gasto vs teto, sobra,
-            vencimentos, pendências e atalhos — mesmos dados do desktop */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-7 space-y-6 lg:space-y-8">
+        {/* Início mobile enxuto (< lg) */}
         <MobileHome
           token={accessToken}
           userName={user?.full_name}
           greeting={greeting}
-          monthLabel={allMonthsMode ? 'Todos os meses' : formatYearMonthLabel(selectedMonth)}
+          monthLabel={activeMonthLabel}
           onPrevMonth={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
           onNextMonth={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
-          accounts={accounts}
-          currentBalance={currentBalance}
+          accounts={unifiedBank.bankAccounts}
+          currentBalance={unifiedBank.totalBankCash}
+          bankBalance={unifiedBank.totalBankCash}
+          committedTotal={committedSummary.totalCommitted}
+          openFinanceCount={unifiedBank.openFinanceCount}
+          onSyncBanks={handleSyncOpenFinanceBalances}
+          syncingBanks={syncingBanks}
           totalSpent={totalSpent}
           totalIncome={totalIncome}
           budgets={budgets}
           refreshKey={refreshKey}
         />
 
-        {/* Glass Hero Header (desktop) */}
-        <header className="glass-panel hidden lg:flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center flex-wrap gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-                  Dashboard Financeiro
-                </h1>
-                {totalIncome > 0 && (() => {
-                  const netMonth = totalIncome - totalSpent
-                  const rate = Math.round((netMonth / totalIncome) * 100)
-                  const healthy = rate >= 10
-                  const ok = rate >= 0 && rate < 10
-                  return (
-                    <Link
-                      href="/dashboard/insights"
-                      title="Ver diagnóstico completo em Insights & Saúde"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition hover:scale-[1.02] ${
-                        healthy
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                          : ok
-                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
-                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          healthy ? 'bg-emerald-500' : ok ? 'bg-amber-500' : 'bg-rose-500'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {rate >= 0
-                        ? `Economizando ${rate}% da renda`
-                        : `Despesas ${Math.abs(rate)}% acima da renda`}
-                    </Link>
-                  )
-                })()}
-              </div>
-              <p className="text-slate-600 dark:text-slate-300 mt-1">
-                {greeting}, {user?.full_name || 'Usuário'} · <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/60 dark:bg-white/10">N</kbd> lançar · <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/60 dark:bg-white/10">Ctrl+I</kbd> Mony IA · <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/60 dark:bg-white/10">Alt+←/→</kbd> mês
-              </p>
+        {/* Minimal, Airy Desktop Top Bar — zero clutter above the fold */}
+        <header className="hidden lg:flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
+              {greeting}, {firstName}
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+              Visão geral · {activeMonthLabel}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Compact Month Switcher */}
+            <div
+              className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/60 dark:bg-white/10 border border-white/75 dark:border-white/15 backdrop-blur-md"
+              data-testid="month-switcher"
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
+                aria-label="Mês anterior"
+                className="p-1.5 rounded-xl hover:bg-white/75 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 transition"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <span className="inline-flex items-center gap-1.5 px-2.5 text-sm font-semibold text-slate-900 dark:text-white min-w-[144px] justify-center">
+                <Calendar className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                {formatYearMonthLabel(selectedMonth)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
+                aria-label="Próximo mês"
+                className="p-1.5 rounded-xl hover:bg-white/75 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 transition"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <Link
-                href="/settings/connections"
-                className="liquid-btn liquid-btn-glass inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium"
-              >
-                <Landmark className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                Open Finance
-              </Link>
-              <Link
-                href="/dashboard/accounts"
-                className="liquid-btn liquid-btn-glass inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium"
-              >
-                <Wallet className="w-4 h-4" aria-hidden="true" />
-                Gerenciar Contas
-              </Link>
-              <VoiceQuickEntryButton
-                token={accessToken}
-                onCreated={() => {
-                  fetchAccounts()
-                  fetchMonthSummary()
-                }}
-              />
+
+            {selectedMonth !== getCurrentYearMonth() && (
               <button
                 type="button"
-                onClick={() => setImportModalOpen(true)}
-                title="Importar extrato bancário CSV ou OFX instantaneamente"
-                className="no-print liquid-btn liquid-btn-glass inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300"
+                onClick={() => handleSelectMonth(getCurrentYearMonth())}
+                className="liquid-btn liquid-btn-glass px-3 py-2 rounded-xl text-xs font-semibold"
+                style={{ color: 'var(--accent)' }}
               >
-                <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden xl:inline">CSV/OFX</span>
+                Hoje
               </button>
+            )}
+
+            {/* Primary CTA (fixed single '+') */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTransaction(undefined)
+                setIsModalOpen(true)
+              }}
+              className="liquid-btn liquid-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Nova Transação
+            </button>
+
+            {/* Compact "Mais" Actions Popover */}
+            <div className="relative no-print">
               <button
                 type="button"
-                onClick={() => {
-                  const netMonth = totalIncome - totalSpent
-                  const rate = totalIncome > 0 ? Math.round((netMonth / totalIncome) * 100) : 0
-                  const catTotals = new Map<string, number>()
-                  transactions
-                    .filter((t) => t.type === 'expense')
-                    .forEach((t) => {
-                      const k = t.category_name || 'Outros'
-                      catTotals.set(k, (catTotals.get(k) || 0) + (Number(t.amount) || 0))
-                    })
-                  const top3 = Array.from(catTotals.entries())
-                    .sort((a, b) => b[1] - a[1])
-                    .slice(0, 3)
-                    .map(([k, v], i) => `${['1️⃣', '2️⃣', '3️⃣'][i]} ${k}: ${formatBRL(v)}`)
-                    .join('\n')
-                  const text = [
-                    `📊 *Mony · ${formatYearMonthLabel(selectedMonth)}*`,
-                    `💰 Receitas: ${formatBRL(totalIncome)}`,
-                    `💸 Despesas: ${formatBRL(totalSpent)}`,
-                    `✨ Saldo: ${formatBRL(netMonth)}${totalIncome > 0 ? ` (${rate}% economia)` : ''}`,
-                    top3 ? `\n🏷️ *Top Categorias:*\n${top3}` : '',
-                  ]
-                    .filter(Boolean)
-                    .join('\n')
-                  navigator.clipboard?.writeText(text).then(() => {
-                    dispatchToast('Resumo do mês copiado para WhatsApp!', 'success')
-                  }).catch(() => undefined)
-                }}
-                title="Copiar resumo formatado do mês para WhatsApp"
-                className="no-print liquid-btn liquid-btn-glass inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                onClick={() => setActionsMenuOpen((v) => !v)}
+                aria-label="Mais ações e organização"
+                aria-expanded={actionsMenuOpen}
+                className="liquid-btn liquid-btn-glass inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium"
               >
-                <Share2 className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden xl:inline">WhatsApp</span>
+                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                <span>Mais</span>
               </button>
-              <div className="relative no-print">
-                <button
-                  type="button"
-                  onClick={() => setWidgetMenuOpen((v) => !v)}
-                  className="liquid-btn liquid-btn-glass inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold"
-                  title="Mostrar ou ocultar blocos do Dashboard"
-                >
-                  <LayoutGrid className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Organizar</span>
-                </button>
-                {widgetMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 glass-modal p-3 space-y-2 z-30 shadow-xl text-xs">
-                    <p className="font-bold text-slate-900 dark:text-white px-1">Blocos do Dashboard</p>
+
+              {actionsMenuOpen && (
+                <div className="absolute right-0 mt-2 w-64 glass-modal p-3 space-y-2 z-30 shadow-xl text-xs">
+                  <p className="font-bold text-slate-900 dark:text-white px-1.5">Ações Rápidas</p>
+                  <div className="space-y-1">
+                    <Link
+                      href="/settings/connections"
+                      onClick={() => setActionsMenuOpen(false)}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-medium"
+                    >
+                      <Landmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      Conectar Open Finance
+                    </Link>
+                    <Link
+                      href="/dashboard/accounts"
+                      onClick={() => setActionsMenuOpen(false)}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-medium"
+                    >
+                      <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                      Gerenciar Contas
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false)
+                        setImportModalOpen(true)
+                      }}
+                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-medium text-left"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      Importar Extrato (CSV/OFX)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyWhatsApp}
+                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-medium text-left"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      Copiar resumo p/ WhatsApp
+                    </button>
+                    <div className="px-1 pt-0.5">
+                      <VoiceQuickEntryButton
+                        token={accessToken}
+                        onCreated={() => {
+                          setActionsMenuOpen(false)
+                          fetchAccounts()
+                          fetchMonthSummary()
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border-t border-white/40 dark:border-white/10 pt-2 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllMonthsMode((v) => !v)
+                        setActionsMenuOpen(false)
+                      }}
+                      className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-medium"
+                    >
+                      <span>Ver todos os meses</span>
+                      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                        {allMonthsMode ? 'Ativo' : 'Off'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="border-t border-white/40 dark:border-white/10 pt-2 space-y-1">
+                    <p className="font-bold text-slate-900 dark:text-white px-1.5 flex items-center gap-1.5">
+                      <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                      Blocos Visíveis
+                    </p>
                     {(
                       [
-                        ['summary', 'Cards de Resumo'],
+                        ['hero', 'Dinheiro no Banco & Comprometido'],
+                        ['charts', 'Gráficos e Ilustrações'],
                         ['next7d', 'Próximos 7 Dias'],
                         ['installments', 'Projeção de Parcelas'],
-                        ['charts', 'Análise Financeira (Gráficos)'],
+                        ['setup', 'Checklist de Setup'],
                       ] as const
                     ).map(([k, lbl]) => (
-                      <label key={k} className="flex items-center justify-between px-1.5 py-1 rounded-lg hover:bg-white/50 dark:hover:bg-white/10 cursor-pointer">
+                      <label
+                        key={k}
+                        className="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-white/50 dark:hover:bg-white/10 cursor-pointer"
+                      >
                         <span className="text-slate-700 dark:text-slate-200">{lbl}</span>
                         <input
                           type="checkbox"
@@ -692,167 +880,9 @@ function DashboardContent() {
                       </label>
                     ))}
                   </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTransaction(undefined)
-                  setIsModalOpen(true)
-                }}
-                className="liquid-btn liquid-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                + Nova Transação
-              </button>
-            </div>
-          </div>
-
-          {/* Billing Competency Month Switcher + 12-Month Quick Pills (Cashflow style) */}
-          <div className="pt-3 border-t border-white/40 dark:border-white/10 space-y-3">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 flex-wrap" data-testid="month-switcher">
-                <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/55 dark:bg-white/10 border border-white/70 dark:border-white/15">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
-                    aria-label="Mês anterior"
-                    className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 transition"
-                  >
-                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 text-sm font-semibold text-slate-900 dark:text-white min-w-[148px] justify-center">
-                    <Calendar className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
-                    {formatYearMonthLabel(selectedMonth)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
-                    aria-label="Próximo mês"
-                    className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 transition"
-                  >
-                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setAllMonthsMode((v) => !v)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
-                    allMonthsMode
-                      ? 'liquid-btn-primary border-transparent'
-                      : 'bg-white/45 dark:bg-white/5 border-white/60 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-white/15'
-                  }`}
-                >
-                  {allMonthsMode ? 'Vendo: Todos os meses' : 'Ver todos os meses'}
-                </button>
-
-                {selectedMonth !== getCurrentYearMonth() && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMonth(getCurrentYearMonth())}
-                    className="text-xs font-semibold hover:underline px-1.5"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    Voltar ao mês atual
-                  </button>
-                )}
-              </div>
-
-              {/* Clickable Payment Method Breakdown Pills */}
-              {monthSummary && monthSummary.by_payment_method.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {monthSummary.by_payment_method.slice(0, 4).map((row) => {
-                    const active = filters.paymentMethod === row.payment_method
-                    return (
-                      <button
-                        key={row.payment_method}
-                        type="button"
-                        onClick={() =>
-                          updateMultipleFilters({
-                            paymentMethod: active ? 'all' : row.payment_method,
-                          })
-                        }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition ${
-                          active
-                            ? 'liquid-nav-active border-white/80 dark:border-white/25'
-                            : 'bg-white/50 dark:bg-white/5 border-white/65 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/75 dark:hover:bg-white/15'
-                        }`}
-                      >
-                        <CreditCard className="w-3 h-3 opacity-70" aria-hidden="true" />
-                        <span>{PAYMENT_METHOD_LABELS[row.payment_method] || row.payment_method}</span>
-                        <span className="font-bold">{formatBRL(row.total)}</span>
-                      </button>
-                    )
-                  })}
                 </div>
               )}
             </div>
-
-            {/* 12-Month Quick Picker Pills (matching Cashflow) */}
-            {(() => {
-              const activeYear = Number(selectedMonth.split('-')[0]) || new Date().getFullYear()
-              return (
-                <div className="flex items-center gap-1.5 flex-wrap" aria-label="Selecionar mês rapidamente">
-                  <div className="inline-flex items-center gap-0.5 mr-1 px-1.5 py-0.5 rounded-full bg-white/55 dark:bg-white/10 border border-white/60 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMonth(`${activeYear - 1}-${selectedMonth.slice(5, 7)}`)}
-                      aria-label="Ano anterior"
-                      className="p-0.5 hover:opacity-75"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                    <span className="px-1 tabular-nums">{activeYear}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMonth(`${activeYear + 1}-${selectedMonth.slice(5, 7)}`)}
-                      aria-label="Próximo ano"
-                      className="p-0.5 hover:opacity-75"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                  {PT_MONTHS_SHORT.map((label, idx) => {
-                    const ym = `${activeYear}-${String(idx + 1).padStart(2, '0')}`
-                    const isActive = !allMonthsMode && selectedMonth === ym
-                    const monthPoint = annualMonths.find((m) => m.ym === ym)
-                    const hasData = Boolean(monthPoint && (monthPoint.income > 0 || monthPoint.expenses > 0))
-                    const isPositive = Boolean(monthPoint && monthPoint.income >= monthPoint.expenses)
-                    const monthTooltip = hasData && monthPoint
-                      ? `${PT_MONTHS[idx]} ${activeYear} · Entradas: ${formatBRL(monthPoint.income)} · Saídas: ${formatBRL(monthPoint.expenses)} · Saldo: ${formatBRL(monthPoint.income - monthPoint.expenses)}`
-                      : `${PT_MONTHS[idx]} ${activeYear}`
-                    return (
-                      <button
-                        key={ym}
-                        type="button"
-                        title={monthTooltip}
-                        onClick={() => handleSelectMonth(ym)}
-                        className={`relative px-2.5 py-1 rounded-full text-xs font-semibold transition border inline-flex items-center gap-1 ${
-                          isActive
-                            ? 'liquid-btn-primary border-transparent shadow-sm'
-                            : 'bg-white/45 dark:bg-white/5 border-white/60 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-white/15'
-                        }`}
-                      >
-                        <span>{label}</span>
-                        {hasData && (
-                          <span
-                            aria-hidden="true"
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isActive
-                                ? 'bg-white/90'
-                                : isPositive
-                                  ? 'bg-emerald-500'
-                                  : 'bg-rose-500'
-                            }`}
-                          />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              )
-            })()}
           </div>
         </header>
 
@@ -864,57 +894,80 @@ function DashboardContent() {
           >
             <div>
               <p className="font-semibold text-slate-900 dark:text-white">
-                Crie sua primeira conta bancária ou carteira
+                Conecte seu banco via Open Finance ou crie sua primeira conta
               </p>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                Para registrar transações, você precisa ter pelo menos uma conta cadastrada.
+                Unifique o saldo de todos os seus bancos automaticamente na tela inicial.
               </p>
             </div>
-            <Link
-              href="/dashboard/accounts"
-              className="liquid-btn liquid-btn-primary px-4 py-2 rounded-xl text-sm font-semibold shrink-0 text-center"
-            >
-              Criar Conta Agora
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/settings/connections"
+                className="liquid-btn liquid-btn-primary px-4 py-2 rounded-xl text-sm font-semibold text-center"
+              >
+                Conectar Open Finance
+              </Link>
+              <Link
+                href="/dashboard/accounts"
+                className="liquid-btn liquid-btn-glass px-4 py-2 rounded-xl text-sm font-semibold text-center"
+              >
+                Criar Conta
+              </Link>
+            </div>
           </div>
         )}
 
-        <div className="hidden lg:block space-y-8">
-          <SetupChecklist token={accessToken} budgetsCount={budgets.length} />
-          {accounts.length > 0 && <OnboardingChecklist token={accessToken} />}
-        </div>
-
-        {/* Summary Cards */}
-        {visibleWidgets.summary && (
-        <section aria-labelledby="summary-heading" className="hidden lg:block">
-          <div className="flex items-center justify-between mb-4">
-            <h2 id="summary-heading" className="text-lg font-semibold text-slate-900 dark:text-white">
-              Resumo de {formatYearMonthLabel(selectedMonth)}
-            </h2>
-            {monthSummary && monthSummary.installment_count > 0 && (
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                {monthSummary.installment_count} parcela(s) neste mês ({formatBRL(monthSummary.installment_expenses)})
-              </span>
-            )}
+        {/* ─── ABOVE THE FOLD (DESKTOP): ONLY DINHEIRO NO BANCO + COMPROMETIDO ─── */}
+        {visibleWidgets.hero && (
+          <div className="hidden lg:block">
+            <DashboardHero
+              bankSummary={unifiedBank}
+              committedSummary={committedSummary}
+              monthLabel={activeMonthLabel}
+              loading={accountsLoading && accounts.length === 0}
+              syncingBanks={syncingBanks}
+              onSyncBanks={handleSyncOpenFinanceBalances}
+              onOpenInstallments={() =>
+                installmentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            />
           </div>
-          <SummaryCards
-            totalSpent={totalSpent}
-            totalIncome={totalIncome}
-            currentBalance={currentBalance}
-            budgetProgress={budgetProgress}
-            budgetsExceeded={budgetsExceeded}
-            loading={loading}
-            previousMonthData={
-              monthSummary && monthSummary.previous_month_count > 0
-                ? {
-                    totalSpent: monthSummary.previous_month_expenses,
-                    totalIncome: monthSummary.previous_month_income,
-                    currentBalance,
-                  }
-                : undefined
-            }
-          />
-        </section>
+        )}
+
+        {/* ─── BELOW THE FOLD: RICH CHARTS & ILLUSTRATIONS SHOWCASE ─── */}
+        {visibleWidgets.charts && (
+          <section aria-labelledby="charts-heading" className="hidden lg:block space-y-4">
+            <h2 id="charts-heading" className="text-lg font-bold text-slate-900 dark:text-white">
+              Análise Visual
+            </h2>
+            <DashboardChartsShowcase
+              bankSummary={unifiedBank}
+              committedSummary={committedSummary}
+              monthSummary={monthSummary}
+              transactions={transactions}
+              annualMonths={annualMonths}
+              categories={categories}
+              installmentProjection={installmentProjection}
+              selectedMonth={selectedMonth}
+              monthLabel={activeMonthLabel}
+              loading={loading && transactions.length === 0 && annualMonths.length === 0}
+              activeCategory={chartCategoryFilter}
+              activePaymentMethod={filters.paymentMethod}
+              onSelectCategory={(cat) => {
+                setChartCategoryFilter(cat)
+                if (cat) {
+                  spreadsheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+              }}
+              onSelectPaymentMethod={(method) => {
+                updateMultipleFilters({ paymentMethod: method })
+                if (method !== 'all') {
+                  spreadsheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+              }}
+              onSelectMonth={handleSelectMonth}
+            />
+          </section>
         )}
 
         {/* Next 7 Days Compact Widget */}
@@ -926,43 +979,20 @@ function DashboardContent() {
 
         {/* Installment Future Commitment Forecast */}
         {visibleWidgets.installments && (
-        <section aria-labelledby="installments-heading" className="hidden lg:block">
-          <h2 id="installments-heading" className="sr-only">
-            Projeção de Parcelas Futuras
-          </h2>
-          <InstallmentForecast
-            token={accessToken}
-            startMonth={selectedMonth}
-            refreshKey={refreshKey}
-            onSelectMonth={handleSelectMonth}
-          />
-        </section>
+          <section ref={installmentsRef} aria-labelledby="installments-heading" className="hidden lg:block">
+            <h2 id="installments-heading" className="sr-only">
+              Projeção de Parcelas Futuras
+            </h2>
+            <InstallmentForecast
+              token={accessToken}
+              startMonth={selectedMonth}
+              refreshKey={refreshKey}
+              onSelectMonth={handleSelectMonth}
+            />
+          </section>
         )}
 
-        {/* Charts (100% Liquid Glass + real 12-month annual series + interactive Donut) */}
-        {visibleWidgets.charts && (
-        <section aria-labelledby="charts-heading" className="hidden lg:block">
-          <h2 id="charts-heading" className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-            Análise Financeira
-          </h2>
-          <Charts
-            transactions={transactions}
-            loading={loading}
-            annualMonths={annualMonths}
-            categories={categories}
-            selectedMonth={selectedMonth}
-            activeCategory={chartCategoryFilter}
-            onSelectCategory={(cat) => {
-              setChartCategoryFilter(cat)
-              if (cat) {
-                spreadsheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-            }}
-          />
-        </section>
-        )}
-
-        {/* Transaction Spreadsheet (All rows on 1 page · Separated Income/Expenses · Click-anywhere inline edit) */}
+        {/* Transaction Spreadsheet */}
         <section ref={spreadsheetRef} aria-labelledby="transactions-heading" className="hidden lg:block space-y-4">
           {(() => {
             const activeAdvancedCount = [
@@ -1016,41 +1046,49 @@ function DashboardContent() {
           })()}
 
           <div key={allMonthsMode ? 'all' : selectedMonth} className="mony-month-fade">
-          <EditableSpreadsheetTable
-            token={accessToken || ''}
-            transactions={transactions}
-            accounts={accounts}
-            categories={categories}
-            loading={loading}
-            defaultMonth={selectedMonth}
-            exportFilename={`mony-${selectedMonth}.csv`}
-            externalCategoryFilter={chartCategoryFilter}
-            onClearExternalCategory={() => setChartCategoryFilter(null)}
-            onRefresh={async () => {
-              setRefreshKey((k) => k + 1)
-              await Promise.all([
-                fetchTransactions(buildApiFilters(), 0, 1000),
-                fetchAccounts(),
-                fetchCategories(),
-              ])
-            }}
-            onUpdateCategory={updateCategory}
-            onOpenFullModal={(tx) => {
-              const found = transactions.find((t) => t.id === tx.id)
-              if (found) {
-                setSelectedTransaction(found)
-                setIsModalOpen(true)
-              }
-            }}
-            onDelete={handleDelete}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-          />
+            <EditableSpreadsheetTable
+              token={accessToken || ''}
+              transactions={transactions}
+              accounts={accounts}
+              categories={categories}
+              loading={loading && transactions.length === 0}
+              defaultMonth={selectedMonth}
+              exportFilename={`mony-${selectedMonth}.csv`}
+              externalCategoryFilter={chartCategoryFilter}
+              onClearExternalCategory={() => setChartCategoryFilter(null)}
+              onRefresh={async () => {
+                setRefreshKey((k) => k + 1)
+                await Promise.all([
+                  fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }),
+                  fetchAccounts(),
+                  fetchCategories(),
+                ])
+              }}
+              onUpdateCategory={updateCategory}
+              onOpenFullModal={(tx) => {
+                const found = transactions.find((t) => t.id === tx.id)
+                if (found) {
+                  setSelectedTransaction(found)
+                  setIsModalOpen(true)
+                }
+              }}
+              onDelete={handleDelete}
+              selectedIds={selectedIds}
+              onSelectionChange={setSelectedIds}
+            />
           </div>
         </section>
+
+        {/* Optional Setup Checklists — hidden by default so the initial screen stays clean */}
+        {visibleWidgets.setup && (
+          <div className="hidden lg:block space-y-6 pt-2">
+            <SetupChecklist token={accessToken} budgetsCount={budgets.length} />
+            {accounts.length > 0 && <OnboardingChecklist token={accessToken} />}
+          </div>
+        )}
       </div>
 
-      {/* Bulk Actions Toolbar (with instant Excel-like sum & average + Move Month!) */}
+      {/* Bulk Actions Toolbar */}
       {(() => {
         const selectedItems = transactions.filter((t) => selectedIds.has(t.id))
         const sum = selectedItems.reduce((s, t) => s + (Number(t.amount) || 0), 0)
@@ -1122,7 +1160,7 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* Transaction Modal (Universal Editor with Tags & Split when editing!) */}
+      {/* Transaction Modal */}
       {isModalOpen && selectedTransaction && accessToken ? (
         <UniversalEditTransactionModal
           token={accessToken}
@@ -1136,7 +1174,7 @@ function DashboardContent() {
           onSaved={async () => {
             setRefreshKey((k) => k + 1)
             dispatchToast('Transação atualizada com sucesso!', 'success')
-            await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000), fetchAccounts()])
+            await Promise.all([fetchTransactions(buildApiFilters(), 0, 1000, { silent: true }), fetchAccounts()])
           }}
         />
       ) : (
@@ -1154,7 +1192,7 @@ function DashboardContent() {
         />
       )}
 
-      {/* Accessible Liquid Glass Delete Confirmation */}
+      {/* Delete Confirmation */}
       <ConfirmDialog
         open={Boolean(confirmState)}
         title={
@@ -1170,7 +1208,7 @@ function DashboardContent() {
         onCancel={() => setConfirmState(null)}
       />
 
-      {/* Subtle Scroll-to-Top Floating Button */}
+      {/* Scroll-to-Top Floating Button */}
       {showScrollTop && (
         <button
           type="button"
@@ -1244,6 +1282,7 @@ function DashboardContent() {
           </div>
         </div>
       )}
+
       <StatementImportModal
         open={importModalOpen}
         token={accessToken}

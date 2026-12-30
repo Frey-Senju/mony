@@ -82,10 +82,13 @@ function AnnualContent() {
   const [error, setError] = useState<string | null>(null)
   const [exportingXlsx, setExportingXlsx] = useState(false)
 
+  const hasLoadedRef = React.useRef(false)
+
   const fetchAnnual = useCallback(
     async (y: number) => {
       if (!token) return
-      setLoading(true)
+      const showLoading = !hasLoadedRef.current
+      if (showLoading) setLoading(true)
       setError(null)
       try {
         const r = await fetch(`${API_URL}/reports/annual-summary?year=${y}`, {
@@ -108,10 +111,11 @@ function AnnualContent() {
             net: toNumber(raw.totals?.net),
           },
         })
+        hasLoadedRef.current = true
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Erro ao buscar resumo anual')
       } finally {
-        setLoading(false)
+        if (showLoading) setLoading(false)
       }
     },
     [token]
@@ -384,7 +388,7 @@ function AnnualContent() {
         {loading ? (
           <div className="h-72 animate-pulse bg-white/40 dark:bg-white/5 rounded-2xl" />
         ) : (
-          <ResponsiveContainer width="100%" height={300}>
+          <ResponsiveContainer width="100%" height={300} minWidth={0}>
             <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#64748b" />
@@ -406,6 +410,36 @@ function AnnualContent() {
               />
             </ComposedChart>
           </ResponsiveContainer>
+        )}
+
+        {/* EPIC-017 Wave 3: 12-Month Savings Rate Mini-Cards Strip */}
+        {!loading && enrichedMonths.length > 0 && (
+          <div className="mt-5 pt-4 border-t border-white/40 dark:border-white/10 grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+            {enrichedMonths.map((m) => {
+              const hasData = m.income > 0 || m.expenses > 0
+              const isBest = bestMonth && bestMonth.month === m.month
+              const isWorst = worstMonth && worstMonth.month === m.month && worstMonth.month !== bestMonth?.month
+              return (
+                <Link
+                  key={m.ym}
+                  href="/dashboard/reports"
+                  title={`${m.fullLabel}/${year} · Taxa de economia: ${m.savingsPct}% · Saldo: ${fmtBRL(m.net)}`}
+                  className={`rounded-xl px-2 py-1.5 border text-center text-[10px] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
+                    !hasData
+                      ? 'bg-white/35 dark:bg-white/5 border-white/40 dark:border-white/10 text-slate-400'
+                      : m.net >= 0
+                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-rose-500/12 border-rose-500/30 text-rose-800 dark:text-rose-200'
+                  } ${isBest ? 'ring-1 ring-emerald-500' : isWorst ? 'ring-1 ring-rose-500' : ''}`}
+                >
+                  <span className="block font-bold">{MONTH_LABELS_SHORT[m.month - 1]}</span>
+                  <span className="block font-semibold tabular-nums">
+                    {hasData ? `${m.savingsPct}%` : '—'}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
         )}
       </section>
 

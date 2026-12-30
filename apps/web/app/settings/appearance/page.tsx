@@ -219,22 +219,37 @@ function AppearanceStudio() {
               Fundo fluido (Ambient Canvas)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {WALLPAPER_PRESETS.map((wp) => (
-                <button
-                  key={wp.id}
-                  type="button"
-                  onClick={() => updateSettings({ wallpaper: wp.id })}
-                  aria-pressed={settings.wallpaper === wp.id}
-                  className={`p-2.5 rounded-xl border text-left transition-all ${
-                    settings.wallpaper === wp.id
-                      ? 'liquid-nav-active'
-                      : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10'
-                  }`}
-                >
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white">{wp.label}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{wp.description}</p>
-                </button>
-              ))}
+              {WALLPAPER_PRESETS.map((wp) => {
+                const swatches: Record<string, string> = {
+                  aurora: 'linear-gradient(135deg, #3b82f6 0%, #a855f7 50%, #10b981 100%)',
+                  ocean: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 52%, #10b981 100%)',
+                  sunset: 'linear-gradient(135deg, #f97316 0%, #ec4899 52%, #8b5cf6 100%)',
+                  mist: 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 55%, #64748b 100%)',
+                  midnight: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #312e81 100%)',
+                  minimal: 'linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)',
+                }
+                return (
+                  <button
+                    key={wp.id}
+                    type="button"
+                    onClick={() => updateSettings({ wallpaper: wp.id })}
+                    aria-pressed={settings.wallpaper === wp.id}
+                    className={`p-2.5 rounded-xl border text-left transition-all space-y-1.5 ${
+                      settings.wallpaper === wp.id
+                        ? 'liquid-nav-active'
+                        : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10 hover:bg-white/65 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-5 w-full rounded-lg border border-white/40 shadow-inner"
+                      style={{ background: swatches[wp.id] || swatches.aurora }}
+                    />
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">{wp.label}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{wp.description}</p>
+                  </button>
+                )
+              })}
             </div>
           </div>
         </section>
@@ -403,6 +418,53 @@ function AppearanceStudio() {
           </div>
         </section>
       </div>
+
+      {/* EPIC-017 Wave 3: Live Mini-Dashboard Preview */}
+      <section className="glass-panel p-5 space-y-3" aria-label="Pré-visualização ao vivo do tema">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Pré-visualização ao Vivo (Liquid Glass)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Veja em tempo real como seus cards, acento, contraste e Modo Privacidade ficam no painel
+            </p>
+          </div>
+          <span
+            className="px-3 py-1 rounded-full text-[11px] font-bold text-white shadow-sm"
+            style={{ backgroundColor: settings.accentHex }}
+          >
+            Cor ativa · {settings.accentHex}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="glass-card p-4 border-emerald-500/25">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Dinheiro nos Bancos</p>
+            <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 money-value">
+              R$ 24.850,00
+            </p>
+            <span className="text-[10px] text-slate-500">3 contas Open Finance</span>
+          </div>
+          <div className="glass-card p-4 border-rose-500/25">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Comprometido no Mês</p>
+            <p className="text-lg font-extrabold text-rose-600 dark:text-rose-400 mt-1 money-value">
+              R$ 6.420,00
+            </p>
+            <span className="text-[10px] text-slate-500">Faturas + Contas fixas</span>
+          </div>
+          <div className="glass-card p-4 flex flex-col justify-between">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Ação Principal</p>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="liquid-btn liquid-btn-primary px-3 py-1.5 rounded-xl text-xs font-semibold">
+                + Nova Transação
+              </span>
+              <span className="liquid-btn liquid-btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold">
+                Filtros
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

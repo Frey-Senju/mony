@@ -246,7 +246,14 @@ export function EditableSpreadsheetTable({
   const [checkFilter, setCheckFilter] = useState<CheckFilter>('all')
   const [categoryChip, setCategoryChip] = useState<string | null>(null)
   const [searchText, setSearchText] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [sectionLimits, setSectionLimits] = useState<Record<string, number>>({})
   const [localOverrides, setLocalOverrides] = useState<Record<string, Partial<SpreadsheetTx>>>({})
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchText), 180)
+    return () => window.clearTimeout(t)
+  }, [searchText])
 
   // Active inline cell editor: `${txId}:${field}`
   const [editingCell, setEditingCell] = useState<string | null>(null)
@@ -373,7 +380,7 @@ export function EditableSpreadsheetTable({
   }, [mergedTransactions])
 
   const filteredSorted = useMemo(() => {
-    const q = searchText.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     const list = mergedTransactions.filter((t) => {
       if (onlyDuplicates && !duplicateIds.has(t.id)) return false
       if (checkFilter === 'checked' && !t.is_reconciled) return false
@@ -418,7 +425,7 @@ export function EditableSpreadsheetTable({
       }
     })
     return copy
-  }, [mergedTransactions, onlyDuplicates, duplicateIds, checkFilter, categoryChip, searchText, sortBy, acctMap])
+  }, [mergedTransactions, onlyDuplicates, duplicateIds, checkFilter, categoryChip, debouncedSearch, sortBy, acctMap])
 
   const incomes = useMemo(() => filteredSorted.filter((t) => t.type === 'income'), [filteredSorted])
   const expenses = useMemo(() => filteredSorted.filter((t) => t.type === 'expense'), [filteredSorted])
@@ -455,14 +462,25 @@ export function EditableSpreadsheetTable({
         const body = await res.json().catch(() => ({}))
         throw new Error(body.detail || 'Erro ao salvar alteração')
       }
+      const savedRow = await res.json().catch(() => null)
+      if (savedRow && typeof savedRow === 'object') {
+        setLocalOverrides((prev) => ({
+          ...prev,
+          [tx.id]: {
+            ...(prev[tx.id] || {}),
+            ...(optimistic || {}),
+            ...savedRow,
+            amount: Number(savedRow.amount ?? optimistic?.amount ?? tx.amount) || 0,
+          },
+        }))
+      }
+      flashSaved(tx.id)
+      await onRefresh()
       setLocalOverrides((prev) => {
         const next = { ...prev }
         delete next[tx.id]
         return next
       })
-      flashSaved(tx.id)
-      window.dispatchEvent(new Event('mony:transactions-updated'))
-      await onRefresh()
     } catch (err) {
       setLocalOverrides((prev) => {
         const next = { ...prev }
@@ -809,7 +827,6 @@ export function EditableSpreadsheetTable({
         'success'
       )
       setNlInput('')
-      window.dispatchEvent(new Event('mony:transactions-updated'))
       await onRefresh()
     } catch (err) {
       dispatchToast(err instanceof Error ? err.message : 'Erro ao lançar', 'error')
@@ -886,6 +903,9 @@ export function EditableSpreadsheetTable({
           : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border-sky-500/25'
 
     const isQuickAddingHere = quickAddKind && quickAddType === quickAddKind
+    const rowLimit = sectionLimits[title] ?? 60
+    const visibleSectionItems = sectionItems.slice(0, rowLimit)
+    const remainingRows = Math.max(0, sectionItems.length - visibleSectionItems.length)
 
     return (
       <div className="glass-card overflow-hidden">
@@ -987,7 +1007,7 @@ export function EditableSpreadsheetTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/25 dark:divide-white/5">
-                {sectionItems.map((tx) => {
+                {visibleSectionItems.map((tx) => {
                   const catName = tx.category_name || 'Outros'
                   const catObj = catByName[catName.toLowerCase()]
                   const catHex = tx.category_color || catObj?.color || hashColor(catName)
@@ -1001,7 +1021,7 @@ export function EditableSpreadsheetTable({
                       key={tx.id}
                       className={`hover:bg-white/45 dark:hover:bg-white/5 transition-colors ${
                         isBusy ? 'opacity-65' : ''
-                      } ${showSaved ? 'bg-emerald-500/8' : ''}`}
+                      } ${showSaved ? 'mony-row-saved' : ''}`}
                     >
                       {selectedIds && onSelectionChange && (
                         <td className="px-2.5 py-2 no-print">
@@ -1459,6 +1479,31 @@ export function EditableSpreadsheetTable({
                 })}
               </tbody>
             </table>
+            {remainingRows > 0 && (
+              <div className="no-print px-4 py-2.5 border-t border-white/30 dark:border-white/10 flex items-center justify-center gap-3 bg-white/30 dark:bg-white/5">
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Exibindo {visibleSectionItems.length} de {sectionItems.length} lançamentos
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSectionLimits((prev) => ({ ...prev, [title]: (prev[title] ?? 60) + 60 }))
+                  }
+                  className="liquid-btn liquid-btn-glass px-3 py-1 rounded-lg text-xs font-semibold"
+                >
+                  Mostrar mais {Math.min(60, remainingRows)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSectionLimits((prev) => ({ ...prev, [title]: sectionItems.length }))
+                  }
+                  className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Ver todos
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1544,7 +1589,7 @@ export function EditableSpreadsheetTable({
     )
   }
 
-  if (loading) {
+  if (loading && transactions.length === 0) {
     return (
       <div className="space-y-3" aria-busy="true">
         {[1, 2, 3, 4].map((i) => (

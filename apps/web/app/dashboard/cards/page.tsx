@@ -29,6 +29,7 @@ import { useAuth } from '@/stores/auth/useAuth'
 import { AISuggestionsBanner } from '@/components/ai/AISuggestionsBanner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { CardChipSvg, CircularProgressRing } from '@/components/ui/VisualPrimitives'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -168,10 +169,12 @@ function CardsContent() {
   const [payCard, setPayCard] = useState<CardItem | null>(null)
   const [payForm, setPayForm] = useState({ source_account_id: '', amount: '' })
   const [paying, setPaying] = useState(false)
+  const hasLoadedRef = React.useRef(false)
 
   const loadAll = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [cRes, aRes] = await Promise.all([
         fetch(`${API_URL}/credit-cards`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -180,9 +183,10 @@ function CardsContent() {
       if (cRes.ok) {
         const cData: CardsPayload = await cRes.json()
         setData(cData)
-        if (cData.cards.length > 0 && !expandedId) {
-          setExpandedId(cData.cards[0].id)
+        if (cData.cards.length > 0) {
+          setExpandedId((prev) => prev || cData.cards[0].id)
         }
+        hasLoadedRef.current = true
       }
       if (aRes.ok) {
         const aList: CheckingAccount[] = await aRes.json()
@@ -191,9 +195,9 @@ function CardsContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar cartões')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
-  }, [token, expandedId])
+  }, [token])
 
   useEffect(() => {
     loadAll()
@@ -528,7 +532,7 @@ function CardsContent() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
                   {/* Visual Liquid Glass Physical Card with specular sheen */}
                   <div
-                    className="lg:col-span-4 rounded-2xl p-5 text-white shadow-xl relative overflow-hidden border border-white/25 transition-transform duration-300 hover:-translate-y-0.5"
+                    className="lg:col-span-4 rounded-2xl p-5 text-white shadow-xl relative overflow-hidden border border-white/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
                     style={{
                       background: `radial-gradient(circle at 18% 12%, rgba(255,255,255,0.28) 0%, transparent 48%), linear-gradient(135deg, ${card.color} 0%, #0f172a 100%)`,
                     }}
@@ -538,10 +542,13 @@ function CardsContent() {
                       className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-white/15 blur-2xl"
                     />
                     <div className="relative flex items-center justify-between gap-1">
-                      <span className="text-xs uppercase tracking-widest opacity-85 font-semibold">
-                        {card.brand}
-                      </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <CardChipSvg className="w-8 h-6" />
+                        <span className="text-xs uppercase tracking-widest opacity-85 font-semibold">
+                          {card.brand}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
                         {card.external_account_id && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur-sm">
                             Open Finance
@@ -552,6 +559,14 @@ function CardsContent() {
                             ✨ Melhor dia!
                           </span>
                         )}
+                        <CircularProgressRing
+                          percentage={card.usage_pct}
+                          size={34}
+                          strokeWidth={3.5}
+                          color={card.usage_pct >= 85 ? '#FB7185' : card.usage_pct >= 60 ? '#FBBF24' : '#34D399'}
+                          trackClassName="text-white/20"
+                          label={<span className="text-[9px] text-white font-bold">{Math.round(card.usage_pct)}%</span>}
+                        />
                       </div>
                     </div>
                     <p className="relative text-lg font-extrabold mt-4 tracking-tight">{card.name}</p>
@@ -601,6 +616,40 @@ function CardsContent() {
 
                   {/* Limit & Cycle Metrics */}
                   <div className="lg:col-span-8 space-y-4">
+                    {/* EPIC-018 Wave 2: Visual Invoice Cycle Timeline */}
+                    {(() => {
+                      const todayDay = new Date().getDate()
+                      const closePos = Math.min(96, Math.max(4, Math.round((card.closing_day / 31) * 100)))
+                      const duePos = Math.min(96, Math.max(4, Math.round((card.due_day / 31) * 100)))
+                      const todayPos = Math.min(96, Math.max(4, Math.round((todayDay / 31) * 100)))
+                      return (
+                        <div className="rounded-xl px-3.5 py-2.5 bg-white/45 dark:bg-white/5 border border-white/55 dark:border-white/10 space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                            <span>Ciclo do mês (Dia {todayDay})</span>
+                            <span>
+                              Fecha dia <strong>{card.closing_day}</strong> · Vence dia <strong>{card.due_day}</strong>
+                            </span>
+                          </div>
+                          <div className="relative h-2 rounded-full bg-slate-200/80 dark:bg-white/10">
+                            <span
+                              title={`Fechamento: dia ${card.closing_day}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900"
+                              style={{ left: `${closePos}%` }}
+                            />
+                            <span
+                              title={`Vencimento: dia ${card.due_day}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+                              style={{ left: `${duePos}%` }}
+                            />
+                            <span
+                              title={`Hoje: dia ${todayDay}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-blue-600 ring-2 ring-white dark:ring-slate-900 shadow-sm"
+                              style={{ left: `${todayPos}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })()}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1">

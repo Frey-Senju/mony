@@ -65,6 +65,7 @@ from services.pluggy_client import (
     normalize_pluggy_balance,
 )
 from services.ai_review_engine import run_proactive_review
+from services.investments_sync import auto_sync_investments
 from services.recurrence_detector import detect_and_register_recurrences
 from services.rules_engine import (
     detect_and_link_paired_transfers,
@@ -847,6 +848,11 @@ async def register_pluggy_item(
     db.add(job)
     db.commit()
 
+    # Coupled automatic investments sync for the freshly connected item
+    # (best-effort, error-isolated — never fails the connection flow).
+    inv_result = await auto_sync_investments(db, uid, trigger="connect")
+    db.commit()
+
     return {
         "item_id": payload.item_id,
         "institution_name": inst_name,
@@ -858,6 +864,8 @@ async def register_pluggy_item(
         "transactions_reconciled": total_reconciled,
         "recurrences_detected": rec_stats["detected_and_registered"],
         "ai_suggestions_created": review_stats["created"],
+        "investments_status": inv_result["status"],
+        "investments_synced": inv_result.get("positions_synced", 0),
     }
 
 
@@ -900,12 +908,110 @@ async def sync_pluggy_linked_account(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Falha ao sincronizar com a Pluggy: {exc}",
         ) from exc
+    # Coupled automatic investments sync (best-effort, error-isolated).
+    inv_result = await auto_sync_investments(db, uid, trigger="manual")
     db.commit()
     return {
         "linked_account_id": str(linked.id),
         "transactions_inserted": stats["inserted"],
         "transactions_skipped_dedup": stats["skipped_dedup"],
         "transactions_reconciled": stats["reconciled"],
+        "investments_status": inv_result["status"],
+        "investments_synced": inv_result.get("positions_synced", 0),
+    }
+
+
+@router.post("/refresh-balances")
+async def refresh_pluggy_balances(
+    user_id: str = Depends(get_current_user_from_header),
+    db: Session = Depends(get_db),
+):
+    """Fast refresh of bank balances across all active Pluggy Open Finance items.
+
+    Fetches each unique Pluggy item once, updates every linked non-user-edited
+    Mony account balance using Pluggy sign normalization, and returns the
+    unified liquid bank total (checking + savings + cash, excluding credit cards).
+    """
+    uid = parse_uuid(user_id, "user_id")
+    now = datetime.utcnow()
+    configured = is_pluggy_configured()
+
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(
+            OFLinkedAccount.user_id == uid,
+            OFLinkedAccount.provider == "pluggy",
+            OFLinkedAccount.is_active.is_(True),
+        )
+        .all()
+    )
+
+    by_item: dict[str, list[OFLinkedAccount]] = {}
+    for row in linked_rows:
+        if row.external_item_id:
+            by_item.setdefault(str(row.external_item_id), []).append(row)
+
+    refreshed_accounts = 0
+    errors: list[dict[str, str]] = []
+
+    if configured and by_item:
+        for item_id, rows in by_item.items():
+            try:
+                pluggy_accounts = await fetch_pluggy_accounts(item_id)
+            except Exception as exc:  # noqa: BLE001 — isolate per-bank failures
+                logger.warning("Pluggy refresh-balances failed for item %s: %s", item_id[-6:], exc)
+                errors.append({"item_id": item_id, "error": str(exc)[:300]})
+                continue
+
+            acct_by_ext = {str(a.get("id")): a for a in (pluggy_accounts or []) if a.get("id") is not None}
+
+            for linked in rows:
+                mony_acct = _ensure_mony_account(db, linked)
+                match = acct_by_ext.get(str(linked.external_account_id))
+                if match is None:
+                    continue
+                if getattr(mony_acct, "user_edited", False):
+                    continue
+
+                normalized = normalize_pluggy_balance(mony_acct.type, match.get("balance"))
+                mony_acct.balance = normalized
+                mony_acct.updated_at = now
+                meta = dict(mony_acct.origin_metadata or {})
+                try:
+                    meta["official_balance_raw"] = float(match.get("balance") or 0)
+                except (TypeError, ValueError):
+                    meta["official_balance_raw"] = None
+                meta["official_balance"] = float(normalized)
+                meta["provider"] = "pluggy"
+                meta["pluggy_account_id"] = str(linked.external_account_id)
+                meta["synced_at"] = now.isoformat()
+                mony_acct.origin_metadata = meta
+
+                linked.last_sync_at = now
+                linked.last_sync_attempt_at = now
+                linked.sync_status = LinkedAccountSyncStatus.IDLE.value
+                linked.last_sync_error = None
+                refreshed_accounts += 1
+
+        db.commit()
+
+    active_accounts = (
+        db.query(Account)
+        .filter(Account.user_id == uid, Account.deleted_at.is_(None))
+        .all()
+    )
+    liquid_types = {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH}
+    bank_balance_total = round(
+        sum(float(a.balance or 0) for a in active_accounts if a.type in liquid_types),
+        2,
+    )
+
+    return {
+        "configured": configured,
+        "refreshed_accounts": refreshed_accounts,
+        "bank_balance_total": bank_balance_total,
+        "synced_at": now.isoformat(),
+        "errors": errors,
     }
 
 
@@ -1044,12 +1150,20 @@ async def pluggy_webhook(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Pluggy webhook sync failed for linked=%s: %s", linked.id, exc)
             _record_sync_error(db, linked.id, exc)
+    # Coupled automatic investments sync: same Pluggy items, best-effort and
+    # error-isolated (savepoint) so it can never break the transaction sync
+    # above. Debounced per user against webhook bursts.
+    investments_sync: dict[str, str] = {}
+    for inv_uid in {linked.user_id for linked in linked_rows}:
+        inv_result = await auto_sync_investments(db, inv_uid, trigger="webhook")
+        investments_sync[str(inv_uid)] = inv_result["status"]
     db.commit()
     return {
         "received": True,
         "event": event,
         "accounts_synced": synced,
         "new_pending_transactions": new_pending,
+        "investments_sync": investments_sync,
     }
 
 

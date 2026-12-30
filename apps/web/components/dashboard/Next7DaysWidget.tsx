@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Calendar, CreditCard, Repeat, Coins, ChevronRight } from 'lucide-react'
 
@@ -22,11 +22,13 @@ function brl(v: number): string {
 export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const [events, setEvents] = useState<UpcomingEvent[]>([])
   const [loading, setLoading] = useState(false)
+  const hasLoadedRef = useRef(false)
 
   useEffect(() => {
     if (!token) return
     let active = true
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     const now = new Date()
     fetch(
       `${API_URL}/calendar/projection?days=7&year=${now.getFullYear()}&month=${now.getMonth() + 1}`,
@@ -46,10 +48,11 @@ export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; ref
           }
         }
         setEvents(list.slice(0, 6))
+        hasLoadedRef.current = true
       })
       .catch(() => undefined)
       .finally(() => {
-        if (active) setLoading(false)
+        if (active && showLoading) setLoading(false)
       })
     return () => {
       active = false
@@ -97,37 +100,47 @@ export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; ref
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {events.map((ev, idx) => (
-            <div
-              key={`${ev.date}-${ev.title}-${idx}`}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/60 dark:border-white/10 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {ev.kind === 'card_due' ? (
-                  <CreditCard className="w-3.5 h-3.5 text-rose-500 shrink-0" aria-hidden="true" />
-                ) : ev.kind === 'dividend' ? (
-                  <Coins className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Repeat className="w-3.5 h-3.5 text-blue-500 shrink-0" aria-hidden="true" />
-                )}
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">{ev.title}</p>
-                  <p className="text-[10px] text-slate-500">
-                    {ev.date.slice(8, 10)}/{ev.date.slice(5, 7)} · {ev.category}
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`font-bold tabular-nums shrink-0 money-value ${
-                  ev.direction === 'in'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
+          {events.map((ev, idx) => {
+            const targetHref =
+              ev.kind === 'card_due'
+                ? '/dashboard/cards'
+                : ev.kind === 'dividend'
+                  ? '/dashboard/investments'
+                  : '/dashboard/recurring'
+            return (
+              <Link
+                key={`${ev.date}-${ev.title}-${idx}`}
+                href={targetHref}
+                className="group flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 border border-white/60 dark:border-white/10 hover:bg-white/85 dark:hover:bg-white/10 transition-all hover:-translate-y-0.5 text-xs"
               >
-                {ev.direction === 'in' ? '+' : '-'} {brl(ev.amount)}
-              </span>
-            </div>
-          ))}
+                <div className="flex items-center gap-2 min-w-0">
+                  {ev.kind === 'card_due' ? (
+                    <CreditCard className="w-3.5 h-3.5 text-rose-500 shrink-0" aria-hidden="true" />
+                  ) : ev.kind === 'dividend' ? (
+                    <Coins className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Repeat className="w-3.5 h-3.5 text-blue-500 shrink-0" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">{ev.title}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {ev.date.slice(8, 10)}/{ev.date.slice(5, 7)} · {ev.category}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`font-bold tabular-nums shrink-0 money-value inline-flex items-center gap-0.5 ${
+                    ev.direction === 'in'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {ev.direction === 'in' ? '+' : '-'} {brl(ev.amount)}
+                  <ChevronRight className="w-3 h-3 opacity-0 group-hover:opacity-70 transition" aria-hidden="true" />
+                </span>
+              </Link>
+            )
+          })}
         </div>
       )}
     </section>

@@ -503,9 +503,26 @@ function WorkspacesHub() {
             {/* Who owes whom */}
             {activeWs.settlement.transfers.length > 0 && (
               <div className="glass-panel p-4 border-emerald-400/45 bg-emerald-500/8 space-y-2">
-                <p className="text-xs font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                  ⚖️ Acerto Automático de Contas ({activeWs.split_mode === 'proportional' ? 'Proporcional à Renda' : 'Divisão Igual'})
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                    ⚖️ Acerto Automático de Contas ({activeWs.split_mode === 'proportional' ? 'Proporcional à Renda' : 'Divisão Igual'})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lines = [
+                        `⚖️ Acerto ${activeWs.name} (${activeWs.split_mode === 'proportional' ? 'Proporcional' : '50/50'}):`,
+                        ...activeWs.settlement.transfers.map((t) => `• ${t.from} → ${t.to}: ${brl(t.amount)}`),
+                      ]
+                      navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+                        dispatchToast('Resumo do acerto copiado para enviar no WhatsApp!', 'success')
+                      }).catch(() => undefined)
+                    }}
+                    className="liquid-btn liquid-btn-glass px-2.5 py-1 rounded-lg text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
+                    Copiar para WhatsApp
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-3">
                   {activeWs.settlement.transfers.map((tr, i) => (
                     <div key={i} className="glass-card px-4 py-2.5 text-sm font-bold flex items-center gap-2">
@@ -527,6 +544,32 @@ function WorkspacesHub() {
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <UserPlus className="w-4 h-4 text-blue-500" /> Membros &amp; Participação
                 </h3>
+                {/* EPIC-017 Wave 3: Proportional Couple/Family Share Bar */}
+                {activeWs.settlement.balances.length > 0 && (() => {
+                  const palette = ['#0071E3', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899']
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="h-2.5 rounded-full overflow-hidden flex bg-slate-200/70 dark:bg-white/10">
+                        {activeWs.settlement.balances.map((b, idx) => (
+                          <div
+                            key={b.member_id}
+                            title={`${b.member_name}: ${b.share_pct}%`}
+                            style={{ width: `${Math.max(4, b.share_pct)}%`, backgroundColor: palette[idx % palette.length] }}
+                            className="h-full transition-all duration-500"
+                          />
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                        {activeWs.settlement.balances.map((b, idx) => (
+                          <span key={b.member_id} className="inline-flex items-center gap-1 font-semibold">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: palette[idx % palette.length] }} />
+                            {b.member_name} ({b.share_pct}%)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })()}
                 <div className="space-y-2">
                   {activeWs.settlement.balances.map((b) => (
                     <div key={b.member_id} className="glass-card p-3 flex items-center justify-between text-xs">

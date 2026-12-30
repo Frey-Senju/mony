@@ -110,9 +110,12 @@ function CalendarContent() {
     }
   }
 
+  const hasLoadedRef = React.useRef(false)
+
   const fetchData = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(
         `${API_URL}/calendar/projection?days=${daysHorizon}&year=${year}&month=${month}`,
@@ -123,9 +126,10 @@ function CalendarContent() {
         setData(json)
         const todayCell = json.calendar_days.find((d) => d.is_today) || json.calendar_days[0] || null
         setSelectedDay(todayCell)
+        hasLoadedRef.current = true
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, daysHorizon, year, month])
 
@@ -280,7 +284,7 @@ function CalendarContent() {
             Curva de Saldo Projetado ({daysHorizon} dias)
           </h2>
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <AreaChart data={data.daily_curve} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={Math.max(2, Math.floor(daysHorizon / 12))} />
@@ -368,17 +372,48 @@ function CalendarContent() {
                         : 'border-slate-200/70 dark:border-white/10 hover:bg-white/50 dark:hover:bg-white/5'
                     }`}
                   >
-                    <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
-                      {d.day}
-                    </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1">
+                        <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                          {d.day}
+                        </span>
+                        {d.is_today && (
+                          <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                            Hoje
+                          </span>
+                        )}
+                      </span>
+                      {d.events.length > 0 && (
+                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                          {d.events.slice(0, 3).map((ev, idx) => (
+                            <span
+                              key={idx}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                ev.kind === 'card_due'
+                                  ? 'bg-rose-500'
+                                  : ev.kind === 'dividend'
+                                    ? 'bg-emerald-500'
+                                    : 'bg-blue-500'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                      )}
+                    </div>
                     <div className="space-y-0.5 text-[10px] leading-tight">
                       {d.total_in > 0 && (
-                        <p className="text-emerald-600 dark:text-emerald-400 font-semibold truncate money-value">
+                        <p
+                          title={`+${brl(d.total_in)}`}
+                          className="text-[10px] leading-tight text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap money-value"
+                        >
                           +{brl(d.total_in)}
                         </p>
                       )}
                       {d.total_out > 0 && (
-                        <p className="text-rose-600 dark:text-rose-400 font-semibold truncate money-value">
+                        <p
+                          title={`-${brl(d.total_out)}`}
+                          className="text-[10px] leading-tight text-rose-600 dark:text-rose-400 font-semibold whitespace-nowrap money-value"
+                        >
                           -{brl(d.total_out)}
                         </p>
                       )}
@@ -391,7 +426,7 @@ function CalendarContent() {
         </section>
 
         {/* Day Events Drawer */}
-        <aside className="lg:col-span-4 glass-panel space-y-4">
+        <aside key={selectedDay?.date || 'empty-day'} className="lg:col-span-4 glass-panel space-y-4 mony-month-fade">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -400,6 +435,15 @@ function CalendarContent() {
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                 {selectedDay ? selectedDay.date.split('-').reverse().join('/') : 'Selecione um dia'}
               </h3>
+              {selectedDay && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event('mony:quick-add'))}
+                  className="mt-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                >
+                  + Lançar neste dia
+                </button>
+              )}
             </div>
             {selectedDay && selectedDay.events.length > 0 && (
               <div className="inline-flex p-0.5 rounded-xl bg-white/50 dark:bg-white/10 border border-white/60 dark:border-white/15 text-[11px]">

@@ -42,7 +42,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[75] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4 no-print"
+      className="fixed inset-0 z-[75] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4 no-print mony-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -50,7 +50,7 @@ export function ConfirmDialog({
       onClick={() => !loading && onCancel()}
     >
       <div
-        className="glass-modal max-w-md w-full p-6 space-y-4 shadow-2xl"
+        className="glass-modal mony-modal-in max-w-md w-full p-6 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">

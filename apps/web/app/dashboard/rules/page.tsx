@@ -99,9 +99,12 @@ function RulesContent() {
     apply_now: true,
   })
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadRules = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/rules`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -111,10 +114,11 @@ function RulesContent() {
       setRules(data.rules || [])
       setPresets(data.presets || [])
       setSummary(data.summary || null)
+      hasLoadedRef.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar regras')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 
@@ -531,12 +535,20 @@ function RulesContent() {
               })
               .map((rule) => {
                 const catMeta = rule.category_name ? catMetaByName[rule.category_name.toLowerCase()] : undefined
+                const sampleLower = testSample.trim().toLowerCase()
+                const isLiveMatch =
+                  Boolean(sampleLower) &&
+                  rule.is_active &&
+                  rule.pattern
+                    .toLowerCase()
+                    .split('|')
+                    .some((part) => part.trim().length > 0 && sampleLower.includes(part.trim()))
                 return (
               <div
                 key={rule.id}
-                className={`glass-card p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                className={`glass-card p-3.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-200 ${
                   !rule.is_active ? 'opacity-55' : ''
-                }`}
+                } ${isLiveMatch ? 'ring-2 ring-emerald-500 bg-emerald-500/10' : ''}`}
               >
                 <div className="flex items-center gap-3">
                   <span
@@ -553,11 +565,16 @@ function RulesContent() {
                     )}
                   </span>
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                        SE
+                      </span>
                       <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-slate-900 dark:text-white">
                         {rule.pattern}
                       </span>
-                      <span className="text-xs text-slate-500">→</span>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                        ENTÃO
+                      </span>
                       {rule.action === 'mark_transfer' ? (
                         <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                           Transferência Interna (isolar do total)
@@ -576,9 +593,19 @@ function RulesContent() {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {rule.matches_count} lançamento(s) classificado(s) · prioridade #{rule.priority}
-                    </p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="w-20 h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden" aria-hidden="true">
+                        <div
+                          className="h-full rounded-full bg-blue-500"
+                          style={{
+                            width: `${Math.min(100, Math.max(8, Math.round((rule.matches_count / Math.max(1, ...rules.map((x) => x.matches_count || 0))) * 100)))}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {rule.matches_count} lançamento(s) classificado(s) · prioridade #{rule.priority}
+                      </p>
+                    </div>
                   </div>
                 </div>
 

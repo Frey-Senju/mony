@@ -25,15 +25,15 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
     const errors: Record<string, string> = {}
 
     if (!email) {
-      errors.email = 'Email is required'
+      errors.email = 'E-mail obrigatório'
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Invalid email format'
+      errors.email = 'Formato de e-mail inválido'
     }
 
     if (!password) {
-      errors.password = 'Password is required'
+      errors.password = 'Senha obrigatória'
     } else if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters'
+      errors.password = 'A senha deve ter pelo menos 8 caracteres'
     }
 
     setValidationErrors(errors)
@@ -58,7 +58,7 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
       {/* Email field */}
       <div>
         <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Email address
+          E-mail
         </label>
         <div className="relative mt-1.5">
           <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -67,7 +67,10 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
             id="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (validationErrors.email) setValidationErrors((prev) => ({ ...prev, email: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.email ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
@@ -83,7 +86,7 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
       {/* Password field */}
       <div>
         <label htmlFor="password" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Password
+          Senha
         </label>
         <div className="relative mt-1.5">
           <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -92,9 +95,12 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
             id="password"
             autoComplete="current-password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              if (validationErrors.password) setValidationErrors((prev) => ({ ...prev, password: '' }))
+            }}
             disabled={loading}
-            className={`liquid-input w-full pl-10 pr-10 py-2.5 text-sm disabled:opacity-60 ${
+            className={`liquid-input w-full pl-10 pr-12 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.password ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
             }`}
             placeholder="••••••••"
@@ -104,7 +110,7 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
             tabIndex={-1}
             onClick={() => setShowPassword((v) => !v)}
             aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
@@ -127,17 +133,17 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
         disabled={loading}
         className="liquid-btn liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <span>{loading ? 'Signing in...' : 'Sign in'}</span>
+        <span>{loading ? 'Entrando...' : 'Entrar'}</span>
         {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
       </button>
 
       {/* Links */}
       <div className="flex items-center justify-between text-xs pt-1">
         <Link href="/auth/forgot-password" className="font-medium text-blue-600 dark:text-blue-400 hover:underline">
-          Forgot password?
+          Esqueci minha senha
         </Link>
         <Link href="/auth/signup" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-          Create account
+          Criar conta
         </Link>
       </div>
     </form>

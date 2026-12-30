@@ -159,9 +159,12 @@ function CashflowContent() {
     }
   }, [workHours, baseSalary, emergencyMonths, investPct, customReserve])
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadCashflow = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const [cfRes, acctRes] = await Promise.all([
         fetch(`${API_URL}/reports/cashflow?year=${year}`, {
@@ -173,13 +176,14 @@ function CashflowContent() {
       ])
       if (cfRes.ok) {
         setData(await cfRes.json())
+        hasLoadedRef.current = true
       }
       if (acctRes.ok) {
         const list = await acctRes.json()
         setAccounts(Array.isArray(list) ? list : list.items || [])
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, year])
 
@@ -383,6 +387,48 @@ function CashflowContent() {
 
       {/* EPIC-010: Daily Cashflow Forecast (30/60/90d) + What-If Simulator */}
       <DailyCashflowForecastPanel token={token} />
+
+      {/* EPIC-017 Wave 2: 12-Month Visual Heatmap Strip */}
+      {data && data.months.length > 0 && (
+        <section className="glass-card p-4 space-y-2.5" aria-label="Mapa de calor mensal">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Heatmap Anual · {year}
+            </h2>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Clique num mês para abrir lançamentos
+            </span>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+            {data.months.map((m) => {
+              const net = (Number(m.income) || 0) - (Number(m.expenses) || 0)
+              const hasActivity = (Number(m.income) || 0) > 0 || (Number(m.expenses) || 0) > 0
+              const isSelected = selectedYm === m.ym
+              const tileTone = !hasActivity
+                ? 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10 text-slate-500'
+                : net >= 0
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-rose-500/15 border-rose-500/30 text-rose-800 dark:text-rose-200'
+              return (
+                <button
+                  key={m.ym}
+                  type="button"
+                  onClick={() => setSelectedYm(m.ym)}
+                  title={`${m.short_label}/${year} · Saldo: ${brl(net)}`}
+                  className={`rounded-xl px-2 py-2 border text-left transition hover:scale-[1.02] ${tileTone} ${
+                    isSelected ? 'ring-2 ring-blue-500 shadow-sm' : ''
+                  }`}
+                >
+                  <span className="block text-[11px] font-bold">{m.short_label}</span>
+                  <span className="block text-[10px] font-semibold tabular-nums mt-0.5 whitespace-nowrap money-value">
+                    {hasActivity ? `${net >= 0 ? '+' : ''}${Math.round(net / 100) / 10}k` : '—'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Strategic KPIs (Left column of Cashflow + Reserva de Emergência tab) */}
       <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

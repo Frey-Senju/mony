@@ -66,15 +66,15 @@ npm run lint
 
 ## Deployment
 
-### Frontend (Vercel)
+### Frontend (Vercel — `mony`)
 - Connected to `apps/web`
 - Auto-deploys from `main` branch
-- Environment: https://mony-web.vercel.app
+- Environment: https://mony-kappa.vercel.app
 
-### Backend (Render)
-- Connected to `apps/api`
+### Backend (Vercel — `mony-api`)
+- Connected to `apps/api` (FastAPI)
 - Auto-deploys from `main` branch
-- Environment: https://mony-api.onrender.com
+- Environment: https://mony-api-one.vercel.app
 
 ## Development Workflow
 

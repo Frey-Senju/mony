@@ -3,8 +3,8 @@ import { TwoFASetup } from '@/components/auth/TwoFASetup'
 import { MonyLogo } from '@/components/brand/MonyLogo'
 
 export const metadata = {
-  title: 'Enable 2FA',
-  description: 'Enable two-factor authentication on your Mony account',
+  title: 'Ativar 2FA',
+  description: 'Ative a autenticação em dois fatores na sua conta Mony',
 }
 
 export default function Verify2FAPage() {

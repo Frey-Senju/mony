@@ -90,6 +90,7 @@ export default function Home() {
   const [years, setYears] = useState(10)
   const [annualYield, setAnnualYield] = useState(11)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
+  const [heroPreviewTab, setHeroPreviewTab] = useState<'bancos' | 'cartoes' | 'invest'>('bancos')
 
   useEffect(() => {
     if (!loading && isAuthenticated) {
@@ -165,19 +166,20 @@ export default function Home() {
           <Link href="/" className="inline-flex">
             <MonyLogo size="md" showWordmark />
           </Link>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/auth/login"
-              className="liquid-btn liquid-btn-glass px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold"
+              className="liquid-btn liquid-btn-glass px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap"
             >
               Entrar
             </Link>
             <Link
               href="/auth/signup"
-              className="liquid-btn liquid-btn-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+              className="liquid-btn liquid-btn-primary px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              Criar Conta Grátis
-              <ArrowRight className="w-4 h-4" />
+              <span className="sm:hidden">Criar conta</span>
+              <span className="hidden sm:inline">Criar Conta Grátis</span>
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </Link>
           </div>
         </nav>
@@ -219,6 +221,141 @@ export default function Home() {
             <span className="inline-flex items-center gap-1.5"><Mic className="w-4 h-4 text-violet-500" /> Lançamento por Voz &amp; WhatsApp</span>
             <span className="inline-flex items-center gap-1.5"><Plug className="w-4 h-4 text-blue-500" /> Servidor MCP (Claude / ChatGPT)</span>
             <span className="inline-flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-amber-500" /> Notas SINACOR &amp; DARF B3</span>
+          </div>
+
+          {/* EPIC-017/018 Wave 3: Interactive Visual Dashboard Hero Mockup */}
+          <div className="mt-4 max-w-3xl mx-auto space-y-3 pt-2">
+            <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-xl bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 gap-1">
+              {(
+                [
+                  ['bancos', '🏦 Bancos', '🏦 Bancos & Comprometido'],
+                  ['cartoes', '💳 Cartões', '💳 Cartões & Ciclo'],
+                  ['invest', '📈 B3', '📈 Carteira B3'],
+                ] as const
+              ).map(([id, shortLbl, fullLbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setHeroPreviewTab(id)}
+                  className={`px-3.5 min-h-[38px] sm:min-h-[32px] py-1.5 rounded-lg text-xs sm:text-[11px] font-bold transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                    heroPreviewTab === id
+                      ? 'liquid-nav-active shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <span className="sm:hidden">{shortLbl}</span>
+                  <span className="hidden sm:inline">{fullLbl}</span>
+                </button>
+              ))}
+            </div>
+
+            {heroPreviewTab === 'bancos' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mony-month-fade">
+                <div className="glass-card p-4 border-emerald-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                      Dinheiro nos Bancos
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Open Finance Live
+                    </span>
+                  </div>
+                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    R$ 32.480,50
+                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                      Nubank · R$ 14.200
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                      Itaú · R$ 11.880
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/10 font-semibold text-slate-700 dark:text-slate-200">
+                      Inter · R$ 6.400
+                    </span>
+                  </div>
+                </div>
+                <div className="glass-card p-4 border-rose-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                      Comprometido no Mês
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                      Sobra livre: 68%
+                    </span>
+                  </div>
+                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    R$ 7.890,00
+                  </p>
+                  <div className="h-2 rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden mt-2">
+                    <div className="h-full w-[32%] rounded-full bg-gradient-to-r from-rose-500 to-amber-500" />
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Faturas em aberto + Contas fixas previstas
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {heroPreviewTab === 'cartoes' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mony-month-fade">
+                <div className="glass-card p-4 border-violet-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                      Nubank Ultravioleta
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      ✨ Melhor dia!
+                    </span>
+                  </div>
+                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    R$ 3.420,00
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    22% do limite usado · Fecha dia 10 · Vence dia 17
+                  </p>
+                </div>
+                <div className="glass-card p-4 border-blue-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                    Itaú Personnalité Black
+                  </span>
+                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    R$ 1.890,00
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    14% do limite usado · 8 parcelas futuras rastreadas
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {heroPreviewTab === 'invest' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mony-month-fade">
+                <div className="glass-card p-4 border-emerald-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Patrimônio B3 &amp; Renda Fixa
+                  </span>
+                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    R$ 184.900,00
+                  </p>
+                  <p className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    +14,8% (12m) · Proventos: R$ 1.420/mês
+                  </p>
+                </div>
+                <div className="glass-card p-4 border-indigo-500/30 bg-white/70 dark:bg-slate-900/50 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Mony Valuer · Oportunidades
+                  </span>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white pt-1">
+                    BBAS3 · TAEE11 · MXRF11 abaixo do Preço Teto
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    DARF e Bens e Direitos IRPF prontos em 1 clique
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

@@ -3,6 +3,7 @@
 import React from 'react'
 import { Pencil, Trash2, PlusCircle, Trophy, Calendar } from 'lucide-react'
 import type { Goal } from '@/hooks/useGoals'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 
 interface GoalCardProps {
   goal: Goal
@@ -36,27 +37,38 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
 
   return (
     <div
-      className={`glass-card p-5 border transition-all hover:shadow-lg ${
+      className={`glass-card p-5 border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg ${
         isAchieved
           ? 'border-emerald-500/35 bg-emerald-500/5'
           : 'border-white/50 dark:border-white/15'
       }`}
     >
       <div className="flex items-start justify-between gap-2 mb-3.5">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {isAchieved && (
-              <span className="w-7 h-7 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Trophy className="w-4 h-4" aria-hidden="true" />
-              </span>
-            )}
-            <p className="font-bold text-slate-900 dark:text-white truncate">{goal.name}</p>
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className="shrink-0" aria-hidden="true">
+            <CircularProgressRing
+              percentage={pct}
+              size={50}
+              strokeWidth={5.5}
+              color={isAchieved ? '#10B981' : '#0071E3'}
+              label={isAchieved ? '✓' : `${Math.round(pct)}%`}
+            />
           </div>
-          {goal.description && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              {goal.description}
-            </p>
-          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              {isAchieved && (
+                <span className="mony-check-pop w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              )}
+              <p className="font-bold text-slate-900 dark:text-white truncate">{goal.name}</p>
+            </div>
+            {goal.description && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {goal.description}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {!isAchieved && (
@@ -89,7 +101,7 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
         </div>
       </div>
 
-      <div className="w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden">
+      <div className="relative w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-500 ease-out ${
             isAchieved
@@ -98,6 +110,15 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
           }`}
           style={{ width: `${pct}%` }}
         />
+        {/* EPIC-020 Wave 3: Subtle milestone checkpoints (25 / 50 / 75%) */}
+        {[25, 50, 75].map((mark) => (
+          <span
+            key={mark}
+            aria-hidden="true"
+            className="absolute top-0 bottom-0 w-px bg-white/60 dark:bg-slate-900/50 pointer-events-none"
+            style={{ left: `${mark}%` }}
+          />
+        ))}
       </div>
 
       <div className="flex justify-between items-baseline text-sm gap-2">

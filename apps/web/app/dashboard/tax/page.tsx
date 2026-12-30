@@ -121,17 +121,46 @@ function TaxIrpfContent() {
   const [simResult, setSimResult] = useState<DarfResult | null>(null)
   const [simLoading, setSimLoading] = useState(false)
   const [sinacorOpen, setSinacorOpen] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [irpfChecks, setIrpfChecks] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`mony_irpf_checklist_${year}`)
+      setIrpfChecks(raw ? JSON.parse(raw) : {})
+    } catch {
+      setIrpfChecks({})
+    }
+  }, [year])
+
+  const toggleIrpfCheck = (key: string) => {
+    setIrpfChecks((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      try {
+        localStorage.setItem(`mony_irpf_checklist_${year}`, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
+  const hasLoadedRef = React.useRef(false)
 
   const loadSummary = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/tax/irpf-summary?year=${year}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-      if (res.ok) setData(await res.json())
+      if (res.ok) {
+        setData(await res.json())
+        hasLoadedRef.current = true
+      }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token, year])
 
@@ -139,8 +168,12 @@ function TaxIrpfContent() {
     loadSummary()
   }, [loadSummary])
 
-  const copyText = (txt: string, label: string) => {
+  const copyText = (txt: string, label: string, id?: string) => {
     navigator.clipboard?.writeText(txt).then(() => {
+      if (id) {
+        setCopiedId(id)
+        window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800)
+      }
       dispatchToast(`${label} copiado para a área de transferência!`, 'success')
     }).catch(() => undefined)
   }
@@ -316,6 +349,54 @@ function TaxIrpfContent() {
         </section>
       )}
 
+      {/* EPIC-019 Wave 4: Interactive IRPF Filing Checklist */}
+      {data && (() => {
+        const steps = [
+          { id: 'bens', label: 'Copiar fichas de Bens e Direitos' },
+          { id: 'isentos', label: 'Declarar Dividendos & FIIs (Isentos)' },
+          { id: 'jcp_darf', label: 'Conferir JCP (Cód. 10) e DARFs do ano' },
+        ]
+        const doneCount = steps.filter((s) => irpfChecks[s.id]).length
+        return (
+          <section className="glass-card p-4 space-y-2.5" aria-label="Checklist de declaração IRPF">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800 dark:text-slate-100">
+                Checklist IRPF {year} ({doneCount}/{steps.length})
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {doneCount === steps.length ? 'Pronto para transmitir! ✓' : `${Math.round((doneCount / steps.length) * 100)}% concluído`}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
+                style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {steps.map((s) => {
+                const checked = Boolean(irpfChecks[s.id])
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => toggleIrpfCheck(s.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                      checked
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-white/50 dark:bg-white/5 border-white/60 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${checked ? 'text-emerald-500 mony-check-pop' : 'opacity-35'}`} />
+                    {s.label}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })()}
+
       {loading && <div className="h-44 glass-panel animate-pulse" />}
 
       {/* TAB 1: BENS E DIREITOS */}
@@ -355,10 +436,20 @@ function TaxIrpfContent() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => copyText(b.discriminacao, `Discriminação de ${b.ticker}`)}
-                        className="liquid-btn liquid-btn-glass px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1"
+                        onClick={() => copyText(b.discriminacao, `Discriminação de ${b.ticker}`, b.id)}
+                        className={`liquid-btn liquid-btn-glass px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 ${
+                          copiedId === b.id ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500/40' : ''
+                        }`}
                       >
-                        <Copy className="w-3.5 h-3.5" /> Copiar
+                        {copiedId === b.id ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 mony-check-pop" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copiar
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -440,6 +531,34 @@ function TaxIrpfContent() {
                 Aplica automaticamente isenção de R$ 20.000/mês em Ações Swing Trade, R$ 35.000/mês em Cripto, alíquota de 20% para FIIs/Day Trade e compensação de prejuízo acumulado.
               </p>
             </div>
+
+            {/* EPIC-017 Wave 3: Live R$ 20k / R$ 35k Exemption Gauge */}
+            {(simClass === 'stock' || simClass === 'crypto') && simMode === 'swing' && (() => {
+              const limit = simClass === 'crypto' ? 35000 : 20000
+              const salesNum = Number(simSales) || 0
+              const ratio = Math.min(100, Math.round((salesNum / limit) * 100))
+              const exceeded = salesNum > limit
+              return (
+                <div className="rounded-xl p-3 bg-white/55 dark:bg-white/5 border border-white/60 dark:border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span className="text-slate-700 dark:text-slate-200">
+                      Medidor da Faixa de Isenção ({simClass === 'crypto' ? 'Cripto R$ 35k/mês' : 'Ações Swing R$ 20k/mês'})
+                    </span>
+                    <span className={exceeded ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                      {exceeded ? `Acima do teto (${brl(salesNum - limit)})` : `Restam ${brl(limit - salesNum)} isentos`}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200/75 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        exceeded ? 'bg-rose-500' : ratio >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${ratio}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })()}
 
             <form onSubmit={runDarfSim} className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
               <div>
@@ -552,6 +671,29 @@ function TaxIrpfContent() {
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Apuração Automática de Vendas Registradas em {year}
             </h2>
+            {/* EPIC-017 Wave 3: 12-Month DARF Status Timeline */}
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+              {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'].map((label, idx) => {
+                const ymKey = `${year}-${String(idx + 1).padStart(2, '0')}`
+                const monthRows = data.monthly_darf.filter((r) => r.ym === ymKey || r.month === idx + 1)
+                const totalDue = monthRows.reduce((acc, r) => acc + (r.darf_amount || 0), 0)
+                const hasExempt = monthRows.some((r) => r.is_exempt)
+                const tone =
+                  totalDue > 0
+                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                    : hasExempt || monthRows.length > 0
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10 text-slate-400'
+                return (
+                  <div key={label} className={`rounded-xl px-2 py-1.5 border text-center ${tone}`}>
+                    <span className="block text-[10px] font-bold">{label}</span>
+                    <span className="block text-[9px] font-semibold truncate money-value">
+                      {totalDue > 0 ? brl(totalDue) : monthRows.length > 0 ? 'Isento' : '—'}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
             {data.monthly_darf.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">
                 Nenhuma venda de renda variável registrada em {year}. Quando você registrar vendas na aba Investimentos, a apuração mensal de DARF aparecerá aqui automaticamente.

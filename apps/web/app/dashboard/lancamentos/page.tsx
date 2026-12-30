@@ -97,6 +97,12 @@ function LancamentosContent() {
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => currentYearMonth())
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 180)
+    return () => window.clearTimeout(t)
+  }, [search])
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [accounts, setAccounts] = useState<Account[]>([])
   const [modalOpen, setModalOpen] = useState(false)
@@ -134,7 +140,7 @@ function LancamentosContent() {
   )
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     return transactions
       .filter((t) => typeFilter === 'all' || t.type === typeFilter)
       .filter(
@@ -146,7 +152,7 @@ function LancamentosContent() {
       )
       .slice()
       .sort((a, b) => (b.transaction_date || '').localeCompare(a.transaction_date || ''))
-  }, [transactions, search, typeFilter])
+  }, [transactions, debouncedSearch, typeFilter])
 
   const totalIn = visible
     .filter((t) => t.type === 'income')
@@ -307,43 +313,123 @@ function LancamentosContent() {
         </div>
       </div>
 
-      {/* Resumo do mês — faixa única integrada, sem cartões separados */}
+      {/* EPIC-018 Wave 2: Quick Top Category Chips */}
+      {(() => {
+        const counts = new Map<string, { name: string; count: number }>()
+        for (const t of transactions) {
+          const cat = categoryOf(t)
+          const name = cat?.name || t.category_name
+          if (!name) continue
+          const prev = counts.get(name)
+          if (prev) prev.count += 1
+          else counts.set(name, { name, count: 1 })
+        }
+        const topCats = Array.from(counts.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5)
+        if (topCats.length === 0) return null
+        return (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap" aria-label="Filtros rápidos por categoria">
+              {topCats.map((c) => {
+                const active = search.trim().toLowerCase() === c.name.toLowerCase()
+                return (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => setSearch(active ? '' : c.name)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                      active
+                        ? 'liquid-btn-primary border-transparent'
+                        : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/15'
+                    }`}
+                  >
+                    {c.name} <span className="opacity-70 tabular-nums">({c.count})</span>
+                  </button>
+                )
+              })}
+            </div>
+            {(search.trim().length > 0 || typeFilter !== 'all') && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+                <span className="tabular-nums money-value">
+                  {visible.length} filtrado(s) · {brl(visible.reduce((acc, t) => acc + Number(t.amount || 0), 0))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    setTypeFilter('all')
+                  }}
+                  className="underline hover:opacity-80"
+                >
+                  Limpar
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* Resumo do mês — faixa única integrada + barra visual proporcional */}
       <div
-        className="glass-card px-4 sm:px-5 py-3 flex items-center justify-between gap-3 overflow-x-auto"
+        className="glass-card px-4 sm:px-5 py-3 space-y-2.5"
         aria-label="Resumo do mês"
       >
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Entradas
-          </p>
-          <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 money-value whitespace-nowrap">
-            {brl(totalIn)}
-          </p>
+        <div className="flex items-center justify-between gap-3 overflow-x-auto">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Entradas
+            </p>
+            <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 money-value whitespace-nowrap">
+              {brl(totalIn)}
+            </p>
+          </div>
+          <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Saídas
+            </p>
+            <p className="text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 money-value whitespace-nowrap">
+              {brl(totalOut)}
+            </p>
+          </div>
+          <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 text-right">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Sobra
+            </p>
+            <p
+              className={`text-base sm:text-lg font-bold money-value whitespace-nowrap ${
+                totalIn - totalOut >= 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {brl(totalIn - totalOut)}
+            </p>
+          </div>
         </div>
-        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Saídas
-          </p>
-          <p className="text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 money-value whitespace-nowrap">
-            {brl(totalOut)}
-          </p>
-        </div>
-        <div className="w-px self-stretch bg-slate-900/8 dark:bg-white/10 shrink-0" aria-hidden="true" />
-        <div className="min-w-0 text-right">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Sobra
-          </p>
-          <p
-            className={`text-base sm:text-lg font-bold money-value whitespace-nowrap ${
-              totalIn - totalOut >= 0
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : 'text-rose-700 dark:text-rose-300'
-            }`}
-          >
-            {brl(totalIn - totalOut)}
-          </p>
-        </div>
+        {(totalIn > 0 || totalOut > 0) && (() => {
+          const sum = totalIn + totalOut
+          const inPct = Math.round((totalIn / sum) * 100)
+          const outPct = 100 - inPct
+          return (
+            <div className="flex h-2 w-full rounded-full overflow-hidden bg-slate-200/70 dark:bg-white/10 gap-0.5" aria-hidden="true">
+              {inPct > 0 && (
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                  style={{ width: `${inPct}%` }}
+                />
+              )}
+              {outPct > 0 && (
+                <div
+                  className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500"
+                  style={{ width: `${outPct}%` }}
+                />
+              )}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Lista agrupada por dia — painel único contínuo */}

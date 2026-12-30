@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 
 export interface Transaction {
   id: string
@@ -60,6 +60,7 @@ export function useTransactions(token?: string) {
     limit: 1000,
     total: 0,
   })
+  const hasLoadedRef = useRef(false)
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -82,14 +83,20 @@ export function useTransactions(token?: string) {
   }, [token])
 
   const fetchTransactions = useCallback(
-    async (filters?: FilterState, customOffset?: number, customLimit?: number) => {
+    async (
+      filters?: FilterState,
+      customOffset?: number,
+      customLimit?: number,
+      options?: { silent?: boolean }
+    ) => {
       const headers = getAuthHeaders()
       if (Object.keys(headers).length === 0) {
         setTransactions([])
         return
       }
 
-      setLoading(true)
+      const showLoading = !options?.silent && !hasLoadedRef.current
+      if (showLoading) setLoading(true)
       setError(null)
 
       try {
@@ -130,12 +137,15 @@ export function useTransactions(token?: string) {
         }))
         setTransactions(normalized)
         setPagination({ offset, limit, total: data.total })
+        hasLoadedRef.current = true
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Erro ao buscar transações'
         setError(message)
-        setTransactions([])
+        if (!hasLoadedRef.current) {
+          setTransactions([])
+        }
       } finally {
-        setLoading(false)
+        if (showLoading) setLoading(false)
       }
     },
     [pagination.offset, pagination.limit, API_URL, getAuthHeaders]

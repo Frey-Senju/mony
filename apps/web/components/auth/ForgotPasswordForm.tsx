@@ -24,9 +24,9 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
     const errors: Record<string, string> = {}
 
     if (!email) {
-      errors.email = 'Email is required'
+      errors.email = 'E-mail obrigatório'
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Invalid email format'
+      errors.email = 'Formato de e-mail inválido'
     }
 
     setValidationErrors(errors)
@@ -53,7 +53,7 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
         <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/40 flex flex-col items-center gap-2">
           <CheckCircle2 className="w-7 h-7 text-emerald-500" aria-hidden="true" />
           <p className="text-sm text-emerald-700 dark:text-emerald-300 font-medium">
-            Check your email for password reset instructions. Link expires in 24 hours.
+            Verifique seu e-mail para redefinir sua senha. O link expira em 24 horas.
           </p>
         </div>
 
@@ -61,7 +61,7 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
           href="/auth/login"
           className="inline-block text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline"
         >
-          Back to login
+          Voltar para o login
         </Link>
       </div>
     )
@@ -70,13 +70,13 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
       <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed">
-        Enter your email address and we&apos;ll send you a link to reset your password.
+        Informe seu e-mail e enviaremos um link seguro para você redefinir sua senha.
       </p>
 
       {/* Email field */}
       <div>
         <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Email address
+          E-mail
         </label>
         <div className="relative mt-1.5">
           <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -85,7 +85,10 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
             id="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (validationErrors.email) setValidationErrors((prev) => ({ ...prev, email: '' }))
+            }}
             disabled={loading}
             className={`liquid-input w-full pl-10 pr-4 py-2.5 text-sm disabled:opacity-60 ${
               validationErrors.email ? '!border-rose-500 ring-1 ring-rose-500/40' : ''
@@ -111,15 +114,15 @@ export const ForgotPasswordForm = ({ onSuccess }: ForgotPasswordFormProps) => {
         disabled={loading}
         className="liquid-btn liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <span>{loading ? 'Sending...' : 'Send reset link'}</span>
+        <span>{loading ? 'Enviando...' : 'Enviar link de recuperação'}</span>
         {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
       </button>
 
       {/* Link to login */}
       <div className="text-center text-xs text-slate-600 dark:text-slate-300">
-        Remember your password?{' '}
+        Lembrou sua senha?{' '}
         <Link href="/auth/login" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-          Sign in
+          Entrar
         </Link>
       </div>
     </form>

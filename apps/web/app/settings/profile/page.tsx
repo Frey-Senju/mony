@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { TwoFASetup } from '@/components/auth/TwoFASetup'
+import { CircularProgressRing } from '@/components/ui/VisualPrimitives'
 import { dispatchToast } from '@/components/ui/ToastProvider'
 import { useAuth } from '@/stores/auth/useAuth'
 
@@ -128,9 +129,12 @@ function ProfileContent() {
     }
   }
 
+  const hasLoadedRef = React.useRef(false)
+
   const loadProfile = useCallback(async () => {
     if (!token) return
-    setLoading(true)
+    const showLoading = !hasLoadedRef.current
+    if (showLoading) setLoading(true)
     try {
       const res = await fetch(`${API_URL}/auth/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -142,9 +146,10 @@ function ProfileContent() {
         setPhone(data.phone || '')
         setCurrency(data.preferred_currency || 'BRL')
         setTimezone(data.timezone || 'America/Sao_Paulo')
+        hasLoadedRef.current = true
       }
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }, [token])
 
@@ -458,6 +463,31 @@ function ProfileContent() {
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="input-base"
                 />
+                {newPassword.length > 0 && (() => {
+                  const score =
+                    (newPassword.length >= 8 ? 1 : 0) +
+                    (/[A-Z]/.test(newPassword) && /[0-9]/.test(newPassword) ? 1 : 0) +
+                    (/[^A-Za-z0-9]/.test(newPassword) && newPassword.length >= 10 ? 1 : 0)
+                  const label = score >= 3 ? 'Forte' : score === 2 ? 'Média' : 'Fraca'
+                  const tone = score >= 3 ? 'bg-emerald-500 text-emerald-600 dark:text-emerald-400' : score === 2 ? 'bg-amber-500 text-amber-600 dark:text-amber-400' : 'bg-rose-500 text-rose-600 dark:text-rose-400'
+                  return (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="grid grid-cols-3 gap-1 h-1">
+                        {[1, 2, 3].map((step) => (
+                          <span
+                            key={step}
+                            className={`rounded-full transition-colors ${
+                              score >= step ? tone.split(' ')[0] : 'bg-slate-200/80 dark:bg-white/10'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <p className={`text-[10px] font-semibold ${tone.split(' ').slice(1).join(' ')}`}>
+                        Força da senha: {label}
+                      </p>
+                    </div>
+                  )
+                })()}
               </div>
               <div>
                 <label htmlFor="pw-confirm" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -488,6 +518,36 @@ function ProfileContent() {
 
           {/* Card 3: 2FA (TOTP) Security */}
           <div className="glass-card p-6 space-y-4">
+            {/* EPIC-017 Wave 3: Visual Account Security Score Meter */}
+            {profile && (() => {
+              const secScore =
+                (profile.is_email_verified ? 30 : 0) +
+                (profile.two_factor_enabled ? 50 : 0) +
+                (profile.phone ? 20 : 0)
+              return (
+                <div className="rounded-xl p-3.5 bg-white/55 dark:bg-white/5 border border-white/60 dark:border-white/10 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <CircularProgressRing
+                      percentage={secScore}
+                      size={48}
+                      strokeWidth={5}
+                      color={secScore >= 80 ? '#10b981' : secScore >= 50 ? '#0071E3' : '#f59e0b'}
+                      label={`${secScore}%`}
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Nível de Proteção da Conta
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {profile.two_factor_enabled
+                          ? 'Excelente! 2FA TOTP ativo e dados protegidos.'
+                          : 'Ative o 2FA abaixo para elevar sua proteção para 100%.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 {profile?.two_factor_enabled ? (
