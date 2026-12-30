@@ -466,3 +466,59 @@ def test_infer_open_bill_chains_two_unlisted_bills():
         date(2027, 2, 10),
         date(2027, 1, 10),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Open (not yet issued) bill: inferred window in the resolver
+# ---------------------------------------------------------------------------
+
+
+def test_resolver_from_db_open_bill_window():
+    """Only the December bill is known (the January bill is still open:
+    the provider has not listed it and tagged nothing to it). Purchases
+    after the December window belong to the open bill, due in January;
+    purchases beyond the 35-day cap keep the fallback."""
+    db, user = _make_db()
+    acct, linked = _seed_card(db, user)
+    db.add(
+        OFCardBill(
+            id=uuid4(), user_id=user.id, linked_account_id=linked.id,
+            mony_account_id=acct.id, external_bill_id=VISA_BILL_DEC,
+            due_date=date(2026, 12, 10),
+            window_start=date(2026, 10, 28), window_end=date(2026, 11, 27),
+        )
+    )
+    mirror_dec = Transaction(
+        id=uuid4(), user_id=user.id, account_id=acct.id,
+        type=TransactionType.EXPENSE, amount=Decimal("44.99"),
+        description="MIRROR OPEN-BILL PURCHASE",
+        transaction_date=date(2026, 12, 15),
+        statement_month="2026-12", payment_method="credit_card",
+        source="sheet_mirror", external_id="sheet-open-1",
+    )
+    of_nov28 = Transaction(
+        id=uuid4(), user_id=user.id, account_id=acct.id,
+        type=TransactionType.EXPENSE, amount=Decimal("63.86"),
+        description="OF PURCHASE 28/11 UNTAGGED",
+        transaction_date=date(2026, 11, 28),
+        statement_month="2026-11", payment_method="credit_card",
+        source="open_finance", external_id="ext-open-1",
+        origin_metadata={"provider": "pluggy"},
+    )
+    mirror_far = Transaction(
+        id=uuid4(), user_id=user.id, account_id=acct.id,
+        type=TransactionType.EXPENSE, amount=Decimal("10.00"),
+        description="MIRROR FAR FUTURE",
+        transaction_date=date(2027, 3, 1),
+        statement_month="2027-03", payment_method="credit_card",
+        source="sheet_mirror", external_id="sheet-open-2",
+    )
+    db.add_all([mirror_dec, of_nov28, mirror_far])
+    db.commit()
+
+    resolver = DisplayMonthResolver.from_db(db, user.id)
+    # Inside the inferred open window (28/11..01/01): January bill.
+    assert resolver.display_month(mirror_dec) == "2027-01"
+    assert resolver.display_month(of_nov28) == "2027-01"
+    # Beyond the cap: PR #39 fallback (sheet row keeps its stored month).
+    assert resolver.display_month(mirror_far) == "2027-03"
