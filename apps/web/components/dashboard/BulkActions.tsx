@@ -44,7 +44,7 @@ export function BulkActions({
   }
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-2rem)] max-w-5xl glass-modal mony-modal-in border border-blue-400/35 shadow-2xl px-4 py-3 no-print">
+    <div className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100vw-2rem)] max-w-5xl glass-modal mony-modal-in border border-blue-400/35 shadow-2xl px-4 py-3 no-print">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center flex-wrap gap-3">
           <span className="font-bold text-sm text-slate-900 dark:text-white">

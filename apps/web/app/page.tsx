@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/stores/auth/useAuth'
 import { MonyLogo } from '@/components/brand/MonyLogo'
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton'
 
 const FEATURES = [
   {
@@ -167,6 +168,7 @@ export default function Home() {
             <MonyLogo size="md" showWordmark />
           </Link>
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggleButton />
             <Link
               href="/auth/login"
               className="liquid-btn liquid-btn-glass px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap"
@@ -256,8 +258,8 @@ export default function Home() {
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                       Dinheiro nos Bancos
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                       Open Finance Live
                     </span>
                   </div>
@@ -509,10 +511,10 @@ export default function Home() {
         {/* Footer */}
         <footer className="glass-panel px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>© {new Date().getFullYear()} Mony · Gestão Financeira Inteligente</span>
-          <div className="flex items-center gap-4">
-            <Link href="/terms" className="hover:underline">Termos de Uso</Link>
-            <Link href="/privacy" className="hover:underline">Política de Privacidade (LGPD)</Link>
-            <Link href="/auth/login" className="hover:underline font-semibold text-blue-600 dark:text-blue-400">Acessar Painel →</Link>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link href="/terms" className="hover:underline whitespace-nowrap">Termos de Uso</Link>
+            <Link href="/privacy" className="hover:underline whitespace-nowrap">Política de Privacidade (LGPD)</Link>
+            <Link href="/auth/login" className="hover:underline font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">Acessar Painel →</Link>
           </div>
         </footer>
       </div>

@@ -14,6 +14,7 @@ import {
 import { Sparkles, CheckCircle2, AlertTriangle, XCircle, Loader2 } from 'lucide-react'
 import { useAuth } from '@/stores/auth/useAuth'
 import { useAppearance } from '@/app/_theme/provider'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -236,12 +237,17 @@ export function WhatIfAISimulator() {
           </div>
 
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={result.timeline} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis tickFormatter={(v) => `R$ ${(Number(v) / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} width={68} />
-                <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                <Tooltip
+                  contentStyle={GLASS_TOOLTIP_STYLE}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                  formatter={(v) => brl(Number(v ?? 0))}
+                />
                 <Legend />
                 <Line type="monotone" dataKey="baseline_wealth" name="Trajetória Atual" stroke={chartPalette[0]} strokeWidth={2.5} dot={false} />
                 <Line type="monotone" dataKey="scenario_wealth" name="Com Cenário" stroke={chartPalette[2]} strokeWidth={2.5} strokeDasharray="5 5" dot={false} />

@@ -36,6 +36,7 @@ import {
 import { useAppearance } from '@/app/_theme/provider'
 import { useAuth } from '@/stores/auth/useAuth'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { localDateISO } from '@/utils/date'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -368,7 +369,7 @@ export function CommandPalette({ open, onClose, onOpenAI }: CommandPaletteProps)
             const url = URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = url
-            a.download = `mony-backup-${new Date().toISOString().slice(0, 10)}.json`
+            a.download = `mony-backup-${localDateISO()}.json`
             a.click()
             URL.revokeObjectURL(url)
             dispatchToast(`Backup salvo (${data?.counts?.transactions ?? 0} lançamentos)!`, 'success')

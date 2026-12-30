@@ -191,7 +191,7 @@ export function Charts({
     return (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" aria-busy="true">
         {[...Array(2)].map((_, i) => (
-          <div key={i} className="h-80 glass-card animate-pulse" />
+          <div key={i} className="h-80 glass-card mony-shimmer" />
         ))}
       </div>
     )

@@ -135,7 +135,7 @@ export function PerformancePanel({ token }: { token: string }) {
           </h3>
         </div>
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <LineChart data={data.series}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -344,7 +344,7 @@ export function RebalancePanel({ token }: { token: string }) {
                         ? 'text-amber-600 dark:text-amber-400'
                         : row.diff_pct > 2
                           ? 'text-sky-600 dark:text-sky-400'
-                          : 'text-emerald-600'
+                          : 'text-emerald-600 dark:text-emerald-400'
                     }`}
                   >
                     {pct(row.diff_pct)}
@@ -460,14 +460,14 @@ export function DividendCalendarPanel({ token }: { token: string }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="glass-card p-4">
           <p className="text-xs text-slate-500">Renda Passiva Projetada (Próximos 12m)</p>
-          <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums money-value">
             {brl(data.annual_projected)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">Baseado no DY 12m real da B3 sobre sua posição atual</p>
         </div>
         <div className="glass-card p-4">
           <p className="text-xs text-slate-500">Média Mensal Estimada</p>
-          <p className="text-2xl font-extrabold text-[var(--accent)] mt-1">
+          <p className="text-2xl font-extrabold text-[var(--accent)] mt-1 tabular-nums money-value">
             {brl(data.monthly_avg_projected)} / mês
           </p>
           <p className="text-[11px] text-slate-500 mt-1">FIIs mensais + Ações distribuídas trimestralmente</p>
@@ -480,7 +480,7 @@ export function DividendCalendarPanel({ token }: { token: string }) {
           Agenda Mensal Estimada (FIIs + Ações)
         </h3>
         <div className="h-60">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={data.months}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -512,10 +512,10 @@ export function DividendCalendarPanel({ token }: { token: string }) {
                 <p className="text-[11px] text-slate-500">DY 12m: {item.dy_12m.toFixed(2)}%</p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums money-value">
                   {brl(item.annual_estimated)}/ano
                 </p>
-                <p className="text-[10px] text-slate-500">~{brl(item.monthly_avg)}/mês</p>
+                <p className="text-[10px] text-slate-500 tabular-nums money-value">~{brl(item.monthly_avg)}/mês</p>
               </div>
             </div>
           ))}
@@ -622,31 +622,31 @@ export function TaxReportPanel({ token }: { token: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="glass-card p-3.5">
               <p className="text-[11px] text-slate-500">Bens e Direitos (31/12/{year})</p>
-              <p className="text-lg font-extrabold text-slate-900 dark:text-white mt-1">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums money-value">
                 {brl(data.total_cost_year_end)}
               </p>
               <p className="text-[10px] text-slate-500">Custo de aquisição</p>
             </div>
             <div className="glass-card p-3.5">
               <p className="text-[11px] text-slate-500">Rendimentos Isentos</p>
-              <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+              <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums money-value">
                 {brl(data.income_summary.total_exempt)}
               </p>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-slate-500 money-value">
                 Div: {brl(data.income_summary.dividends_exempt)} · FIIs: {brl(data.income_summary.fii_yields_exempt)}
               </p>
             </div>
             <div className="glass-card p-3.5">
               <p className="text-[11px] text-slate-500">JCP (Tributação Exclusiva)</p>
-              <p className="text-lg font-bold text-sky-600 dark:text-sky-400 mt-1">
+              <p className="text-lg font-bold text-sky-600 dark:text-sky-400 mt-1 tabular-nums money-value">
                 {brl(data.income_summary.jcp_exclusive)}
               </p>
             </div>
             <div className="glass-card p-3.5">
               <p className="text-[11px] text-slate-500">DARF Estimado ({year})</p>
               <p
-                className={`text-lg font-extrabold mt-1 ${
-                  data.total_darf_estimated > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'
+                className={`text-lg font-extrabold mt-1 tabular-nums money-value ${
+                  data.total_darf_estimated > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
                 }`}
               >
                 {brl(data.total_darf_estimated)}
@@ -688,8 +688,8 @@ export function TaxReportPanel({ token }: { token: string }) {
                           <span className="text-[10px] text-slate-500 block">{b.asset_class_label}</span>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{b.quantity}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{brl(b.average_price)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums font-bold">{brl(b.total_cost)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums money-value">{brl(b.average_price)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-bold money-value">{brl(b.total_cost)}</td>
                         <td className="px-4 py-2.5 text-right">
                           <button
                             type="button"
@@ -738,10 +738,10 @@ export function TaxReportPanel({ token }: { token: string }) {
                   {data.monthly_sales.map((m) => (
                     <tr key={m.month}>
                       <td className="px-4 py-2 font-semibold">{m.label}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{brl(m.stock_sales)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums money-value">{brl(m.stock_sales)}</td>
                       <td
-                        className={`px-3 py-2 text-right tabular-nums ${
-                          m.stock_gain > 0 ? 'text-emerald-600' : m.stock_gain < 0 ? 'text-rose-600' : ''
+                        className={`px-3 py-2 text-right tabular-nums money-value ${
+                          m.stock_gain > 0 ? 'text-emerald-600 dark:text-emerald-400' : m.stock_gain < 0 ? 'text-rose-600 dark:text-rose-400' : ''
                         }`}
                       >
                         {brl(m.stock_gain)}
@@ -759,8 +759,8 @@ export function TaxReportPanel({ token }: { token: string }) {
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{brl(m.fii_sales)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-bold">
+                      <td className="px-3 py-2 text-right tabular-nums money-value">{brl(m.fii_sales)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums font-bold money-value">
                         {m.darf_estimated > 0 ? brl(m.darf_estimated) : '—'}
                       </td>
                     </tr>

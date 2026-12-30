@@ -12,6 +12,7 @@ import {
   ReferenceLine,
 } from 'recharts'
 import { Flame, CreditCard, CheckCircle2, Sparkles } from 'lucide-react'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 
 function brl(v: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
@@ -197,12 +198,17 @@ export function FireSimulatorPanel() {
           Trajetória Real até a Independência Financeira (valores em poder de compra de hoje)
         </h3>
         <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={sim.points} margin={{ top: 8, right: 16, left: 4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
               <YAxis tickFormatter={(v) => `R$${(Number(v) / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} width={72} />
-              <Tooltip formatter={(v) => brl(Number(v || 0))} />
+              <Tooltip
+                contentStyle={GLASS_TOOLTIP_STYLE}
+                itemStyle={{ color: '#f8fafc' }}
+                labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                formatter={(v) => brl(Number(v || 0))}
+              />
               <ReferenceLine
                 y={sim.fireNumber}
                 stroke="#f97316"

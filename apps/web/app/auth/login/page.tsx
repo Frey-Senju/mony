@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ShieldCheck, Sparkles, TrendingUp, Lock } from 'lucide-react'
 import { LoginForm } from '@/components/auth/LoginForm'
 import { MonyLogo } from '@/components/brand/MonyLogo'
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton'
 
 export const metadata = {
   title: 'Entrar',
@@ -100,9 +101,12 @@ export default function LoginPage() {
         {/* Right Login Form */}
         <div className="lg:col-span-6 glass-panel p-7 sm:p-8 flex flex-col justify-center">
           <div className="mb-6">
-            <Link href="/" className="inline-flex lg:hidden mb-4">
-              <MonyLogo size="lg" showWordmark />
-            </Link>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <Link href="/" className="inline-flex lg:hidden">
+                <MonyLogo size="lg" showWordmark />
+              </Link>
+              <ThemeToggleButton className="ml-auto" />
+            </div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Entrar no Mony</h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
               Organize suas finanças, faturas e investimentos com clareza
@@ -110,6 +114,12 @@ export default function LoginPage() {
           </div>
 
           <LoginForm />
+
+          <div className="mt-6 pt-4 border-t border-white/40 dark:border-white/10 flex lg:hidden items-center justify-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <Link href="/terms" className="hover:underline">Termos de Uso</Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/privacy" className="hover:underline">Privacidade</Link>
+          </div>
         </div>
       </div>
     </main>

@@ -15,6 +15,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 import {
   Sparkles,
   Table2,
@@ -258,12 +259,17 @@ export function ReportsAnalyticsPro({ token, year, month }: ReportsAnalyticsProP
           </div>
         ) : (
           <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <ComposedChart data={data.monthly_cashflow_12m} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                 <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                 <YAxis tickFormatter={compactBrl} tick={{ fontSize: 11 }} width={68} />
-                <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                <Tooltip
+                  contentStyle={GLASS_TOOLTIP_STYLE}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                  formatter={(v) => brl(Number(v ?? 0))}
+                />
                 <Legend />
                 <Bar dataKey="income" name="Receitas" fill="#009E73" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="expenses" name="Despesas" fill="#D55E00" radius={[6, 6, 0, 0]} />
@@ -346,12 +352,17 @@ export function ReportsAnalyticsPro({ token, year, month }: ReportsAnalyticsProP
             </div>
           ) : (
             <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={data.category_evolution_6m} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                   <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                   <YAxis tickFormatter={compactBrl} tick={{ fontSize: 11 }} width={64} />
-                  <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                  <Tooltip
+                    contentStyle={GLASS_TOOLTIP_STYLE}
+                    itemStyle={{ color: '#f8fafc' }}
+                    labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                    formatter={(v) => brl(Number(v ?? 0))}
+                  />
                   <Legend />
                   {data.top_categories_6m.map((cat, idx) => (
                     <Area
@@ -443,7 +454,7 @@ export function ReportsAnalyticsPro({ token, year, month }: ReportsAnalyticsProP
           ) : (
             <div className="space-y-4">
               <div className="h-52 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <BarChart
                     data={data.by_payment_method}
                     layout="vertical"
@@ -452,7 +463,12 @@ export function ReportsAnalyticsPro({ token, year, month }: ReportsAnalyticsProP
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
                     <XAxis type="number" tickFormatter={compactBrl} tick={{ fontSize: 11 }} />
                     <YAxis type="category" dataKey="label" width={115} tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                    <Tooltip
+                      contentStyle={GLASS_TOOLTIP_STYLE}
+                      itemStyle={{ color: '#f8fafc' }}
+                      labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                      formatter={(v) => brl(Number(v ?? 0))}
+                    />
                     <Bar dataKey="total" name="Total" fill="#0072B2" radius={[0, 6, 6, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Calendar, CreditCard, Repeat, Coins, ChevronRight } from 'lucide-react'
+import { localDateISO } from '@/utils/date'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -37,8 +38,8 @@ export function Next7DaysWidget({ token, refreshKey = 0 }: { token?: string; ref
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         if (!active || !body?.calendar_days) return
-        const todayIso = now.toISOString().slice(0, 10)
-        const limitDate = new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10)
+        const todayIso = localDateISO(now)
+        const limitDate = localDateISO(new Date(now.getTime() + 7 * 86400000))
         const list: UpcomingEvent[] = []
         for (const day of body.calendar_days) {
           if (day.date >= todayIso && day.date <= limitDate && Array.isArray(day.events)) {

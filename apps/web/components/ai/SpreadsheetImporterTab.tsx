@@ -368,7 +368,7 @@ export function SpreadsheetImporterTab({
                     {it.is_recurring ? ' · ∞' : it.installment_total ? ` · ${it.installment_number}/${it.installment_total}` : ''})
                   </span>
                 </span>
-                <span className={`font-bold shrink-0 ${it.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                <span className={`font-bold shrink-0 ${it.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                   {it.type === 'income' ? '+' : '-'} {brl(it.amount)}
                 </span>
               </div>

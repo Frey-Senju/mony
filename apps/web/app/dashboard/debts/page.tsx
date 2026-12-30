@@ -28,6 +28,7 @@ import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useAuth } from '@/stores/auth/useAuth'
 import { useAppearance } from '@/app/_theme/provider'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 import { dispatchToast } from '@/components/ui/ToastProvider'
 import { NetWorthHistoryPanel } from '@/components/debts/NetWorthHistoryPanel'
 
@@ -188,7 +189,10 @@ function DebtsContent() {
   }, [token, debts.length, extraMonthly])
 
   useEffect(() => {
-    runStrategy()
+    const timer = window.setTimeout(() => {
+      runStrategy()
+    }, 200)
+    return () => window.clearTimeout(timer)
   }, [runStrategy])
 
   const runAmort = async (e?: React.FormEvent) => {
@@ -482,7 +486,12 @@ function DebtsContent() {
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis tickFormatter={(v) => `R$ ${(Number(v) / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} width={64} />
-                  <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                  <Tooltip
+                    contentStyle={GLASS_TOOLTIP_STYLE}
+                    itemStyle={{ color: '#f8fafc' }}
+                    labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                    formatter={(v) => brl(Number(v ?? 0))}
+                  />
                   <Area
                     type="monotone"
                     dataKey="net_worth"

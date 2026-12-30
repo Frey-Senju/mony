@@ -133,6 +133,18 @@ export function CircularProgressRing({
 }
 
 /**
+ * Shared dark/light legible Recharts Tooltip contentStyle (EPIC-021 Wave 1).
+ */
+export const GLASS_TOOLTIP_STYLE: React.CSSProperties = {
+  borderRadius: '12px',
+  border: '1px solid rgba(255, 255, 255, 0.22)',
+  background: 'rgba(15, 23, 42, 0.92)',
+  color: '#f8fafc',
+  fontSize: '12px',
+  boxShadow: '0 10px 28px rgba(0, 0, 0, 0.32)',
+}
+
+/**
  * Decorative metallic EMV chip for stylized credit card headers.
  */
 export function CardChipSvg({ className = 'w-9 h-7' }: { className?: string }) {

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { CheckCircle2, Lock } from 'lucide-react'
 import { SignupForm } from '@/components/auth/SignupForm'
 import { MonyLogo } from '@/components/brand/MonyLogo'
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton'
 
 export const metadata = {
   title: 'Criar conta',
@@ -56,9 +57,12 @@ export default function SignupPage() {
 
         <div className="lg:col-span-7 glass-panel p-7 sm:p-8 flex flex-col justify-center">
           <div className="mb-5">
-            <Link href="/" className="inline-flex lg:hidden mb-4">
-              <MonyLogo size="lg" showWordmark />
-            </Link>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <Link href="/" className="inline-flex lg:hidden">
+                <MonyLogo size="lg" showWordmark />
+              </Link>
+              <ThemeToggleButton className="ml-auto" />
+            </div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Criar conta</h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
               Comece a controlar seu patrimônio hoje mesmo

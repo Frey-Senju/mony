@@ -535,7 +535,8 @@
     transform: translateX(1.3rem);
   }
 
-  .input-base {
+  .input-base,
+  .liquid-input {
     width: 100%;
     border-radius: var(--radius-control);
     border: 1px solid var(--color-border-strong);
@@ -545,10 +546,21 @@
     color: var(--color-text-primary);
     transition: border-color var(--motion-dur) var(--ease-spring), box-shadow var(--motion-dur) var(--ease-spring);
   }
-  .input-base:focus {
+  .input-base::placeholder,
+  .liquid-input::placeholder {
+    color: var(--color-text-muted);
+    opacity: 0.9;
+  }
+  .input-base:focus,
+  .liquid-input:focus {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  :root[data-theme="dark"] select,
+  :root[data-theme="dark"] select option {
+    background-color: #0f172a;
+    color: #f8fafc;
   }
 }
 
