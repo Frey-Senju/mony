@@ -76,6 +76,7 @@ from services.rules_engine import (
     match_user_rule,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import ensure_card_bills_schema
 from utils.uuid_utils import parse_uuid
 
 logger = logging.getLogger(__name__)
@@ -506,20 +507,27 @@ async def _sync_pluggy_account_txs(
     bills_synced = 0
     bill_ids_enriched = 0
     if is_credit_card:
+        # The bills table is ensured lazily on its own connection
+        # (production has no Alembic step), and both steps run inside a
+        # savepoint: a failure here must never poison the caller's
+        # transaction and sink the whole transaction sync.
+        ensure_card_bills_schema()
         try:
-            bills_synced = await _sync_pluggy_card_bills(
-                db,
-                linked=linked,
-                mony_account=mony_account,
-                pluggy_account_id=pluggy_account_id,
-                parsed=parsed,
-            )
+            with db.begin_nested():
+                bills_synced = await _sync_pluggy_card_bills(
+                    db,
+                    linked=linked,
+                    mony_account=mony_account,
+                    pluggy_account_id=pluggy_account_id,
+                    parsed=parsed,
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Pluggy bills sync failed for account %s: %s", str(pluggy_account_id)[-6:], exc)
         try:
-            bill_ids_enriched = _enrich_bill_ids(
-                db, uid=uid, mony_account_id=mony_account.id, parsed=parsed
-            )
+            with db.begin_nested():
+                bill_ids_enriched = _enrich_bill_ids(
+                    db, uid=uid, mony_account_id=mony_account.id, parsed=parsed
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("billId enrichment failed for account %s: %s", str(pluggy_account_id)[-6:], exc)
 
