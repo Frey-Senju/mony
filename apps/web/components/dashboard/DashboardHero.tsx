@@ -70,6 +70,7 @@ export function DashboardHero({
 }: DashboardHeroProps) {
   const [showAllBanks, setShowAllBanks] = useState(false)
   const [hoveredBankId, setHoveredBankId] = useState<string | null>(null)
+  const [showFormula, setShowFormula] = useState(false)
 
   if (loading) {
     return (
@@ -408,10 +409,20 @@ export function DashboardHero({
           {/* Coverage Bridge Meter */}
           <div className="rounded-2xl bg-white/50 dark:bg-white/5 border border-white/65 dark:border-white/10 p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                 {committedSummary.freeAfterCommitted >= 0
                   ? 'Livre após compromissos'
                   : 'Faltam para cobrir'}
+                <button
+                  type="button"
+                  onClick={() => setShowFormula((v) => !v)}
+                  aria-expanded={showFormula}
+                  aria-label="Como este valor é calculado"
+                  title="Ver fórmula do cálculo"
+                  className="w-4 h-4 rounded-full bg-slate-200/80 dark:bg-white/15 text-[10px] font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center hover:bg-blue-500/20 hover:text-blue-600 transition-colors"
+                >
+                  ?
+                </button>
               </span>
               <span
                 data-testid="hero-free-balance"
@@ -424,6 +435,12 @@ export function DashboardHero({
                 {formatBRL(Math.abs(committedSummary.freeAfterCommitted))}
               </span>
             </div>
+            {showFormula && (
+              <p className="text-[11px] px-2.5 py-1.5 rounded-xl bg-white/70 dark:bg-slate-900/50 border border-white/70 dark:border-white/10 text-slate-600 dark:text-slate-300 money-value">
+                Bancos ({formatBRL(bankSummary.totalBankCash)}) − Comprometido ({formatBRL(committedSummary.totalCommitted)}) ={' '}
+                <strong>{formatBRL(committedSummary.freeAfterCommitted)}</strong>
+              </p>
+            )}
             <div
               className="h-2.5 w-full rounded-full bg-slate-200/75 dark:bg-white/10 overflow-hidden"
               role="progressbar"

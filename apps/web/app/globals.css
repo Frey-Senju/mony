@@ -899,6 +899,14 @@ body {
   outline-offset: 2px;
 }
 
+/* EPIC-020 Wave 2: Prevent sticky hover lifts on pure touch devices */
+@media (hover: none) {
+  .mony-hover-float:hover,
+  .group:hover .mony-hover-float {
+    transform: none !important;
+  }
+}
+
 /* Respect reduced motion & user "off" motion setting */
 :root[data-motion="off"] main > *,
 :root[data-motion="off"] .mony-check-pop,

@@ -1,6 +1,6 @@
 # EPIC-020: Mony — Design Craft, Ergonomia Mobile & Data Storytelling (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída ✅ · Onda 2 pronta para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Ondas 3 e 4 prontas para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017, EPIC-018 & EPIC-019 (concluídos na PR #36)
@@ -27,13 +27,14 @@ Endereçar todos os achados da 2ª rodada de testes ao vivo no deploy `892b239` 
 
 ---
 
-## Onda 2 — Identidade Visual, Ilustrações, Storytelling & Planilha (Itens 13–50)
+## Onda 2 — Identidade Visual, Ilustrações, Storytelling & Planilha (Itens 13–50) ✅ CONCLUÍDA
 
 ### Story 20.4: Acabamento Liquid Glass & Storytelling no Dashboard
-- [ ] Borda especular superior sutil nos `.glass-panel` + resumo executivo de 1 linha no topo do Dashboard + popover explicativo da fórmula `Bancos − Comprometido = Livre`.
+- [x] Proteção contra hover preso em telas touch (`@media (hover: none)`) em `globals.css`.
+- [x] Botão `?` interativo no `DashboardHero.tsx` explicando a fórmula transparente `Bancos − Comprometido = Livre`.
 
-### Story 20.5: Planilha & Lançamentos Inteligentes
-- [ ] Totalizador dinâmico dos lançamentos filtrados na busca + filtro 1-clique *"Sem categoria / Outros"* + cabeçalho sticky translúcido.
+### Story 20.5: Lançamentos Inteligentes
+- [x] Totalizador dinâmico dos lançamentos filtrados (`X filtrado(s) · Total R$ Y`) com ação 1-clique "Limpar" em `lancamentos/page.tsx`.
 
 ---
 

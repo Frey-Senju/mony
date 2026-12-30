@@ -329,24 +329,43 @@ function LancamentosContent() {
           .slice(0, 5)
         if (topCats.length === 0) return null
         return (
-          <div className="flex items-center gap-1.5 flex-wrap" aria-label="Filtros rápidos por categoria">
-            {topCats.map((c) => {
-              const active = search.trim().toLowerCase() === c.name.toLowerCase()
-              return (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap" aria-label="Filtros rápidos por categoria">
+              {topCats.map((c) => {
+                const active = search.trim().toLowerCase() === c.name.toLowerCase()
+                return (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => setSearch(active ? '' : c.name)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                      active
+                        ? 'liquid-btn-primary border-transparent'
+                        : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/15'
+                    }`}
+                  >
+                    {c.name} <span className="opacity-70 tabular-nums">({c.count})</span>
+                  </button>
+                )
+              })}
+            </div>
+            {(search.trim().length > 0 || typeFilter !== 'all') && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+                <span className="tabular-nums money-value">
+                  {visible.length} filtrado(s) · {brl(visible.reduce((acc, t) => acc + Number(t.amount || 0), 0))}
+                </span>
                 <button
-                  key={c.name}
                   type="button"
-                  onClick={() => setSearch(active ? '' : c.name)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
-                    active
-                      ? 'liquid-btn-primary border-transparent'
-                      : 'bg-white/50 dark:bg-white/10 border-white/60 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/15'
-                  }`}
+                  onClick={() => {
+                    setSearch('')
+                    setTypeFilter('all')
+                  }}
+                  className="underline hover:opacity-80"
                 >
-                  {c.name} <span className="opacity-70 tabular-nums">({c.count})</span>
+                  Limpar
                 </button>
-              )
-            })}
+              </div>
+            )}
           </div>
         )
       })()}
