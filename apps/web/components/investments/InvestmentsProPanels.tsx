@@ -135,7 +135,7 @@ export function PerformancePanel({ token }: { token: string }) {
           </h3>
         </div>
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <LineChart data={data.series}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -344,7 +344,7 @@ export function RebalancePanel({ token }: { token: string }) {
                         ? 'text-amber-600 dark:text-amber-400'
                         : row.diff_pct > 2
                           ? 'text-sky-600 dark:text-sky-400'
-                          : 'text-emerald-600'
+                          : 'text-emerald-600 dark:text-emerald-400'
                     }`}
                   >
                     {pct(row.diff_pct)}
@@ -480,7 +480,7 @@ export function DividendCalendarPanel({ token }: { token: string }) {
           Agenda Mensal Estimada (FIIs + Ações)
         </h3>
         <div className="h-60">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={data.months}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -741,7 +741,7 @@ export function TaxReportPanel({ token }: { token: string }) {
                       <td className="px-3 py-2 text-right tabular-nums">{brl(m.stock_sales)}</td>
                       <td
                         className={`px-3 py-2 text-right tabular-nums ${
-                          m.stock_gain > 0 ? 'text-emerald-600' : m.stock_gain < 0 ? 'text-rose-600' : ''
+                          m.stock_gain > 0 ? 'text-emerald-600 dark:text-emerald-400' : m.stock_gain < 0 ? 'text-rose-600 dark:text-rose-400' : ''
                         }`}
                       >
                         {brl(m.stock_gain)}

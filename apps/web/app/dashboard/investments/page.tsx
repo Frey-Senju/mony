@@ -14,6 +14,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 import {
   TrendingUp,
   TrendingDown,
@@ -756,7 +757,12 @@ function InvestmentsContent() {
                         <Cell key={entry.asset_class} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                    <Tooltip
+                      contentStyle={GLASS_TOOLTIP_STYLE}
+                      itemStyle={{ color: '#f8fafc' }}
+                      labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                      formatter={(v) => brl(Number(v ?? 0))}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>

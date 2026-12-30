@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 import { useAppearance } from '@/app/_theme/provider'
 
 export interface CategoryBreakdownChartItem {
@@ -92,7 +93,7 @@ export function CategoryBreakdownChart({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-5 relative h-[280px]">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
                 data={chartData}
@@ -112,7 +113,12 @@ export function CategoryBreakdownChart({
                   />
                 ))}
               </Pie>
-              <Tooltip formatter={(value) => `R$ ${formatBRL(Number(value || 0))}`} />
+              <Tooltip
+                contentStyle={GLASS_TOOLTIP_STYLE}
+                itemStyle={{ color: '#f8fafc' }}
+                labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                formatter={(value) => `R$ ${formatBRL(Number(value || 0))}`}
+              />
             </PieChart>
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">

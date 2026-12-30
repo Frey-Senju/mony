@@ -585,7 +585,7 @@ export function OpenFinanceApprovalAndClean({
                               type="button"
                               onClick={() => startEdit(item)}
                               aria-label={`Editar ${item.description}`}
-                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-slate-500 hover:text-blue-600"
+                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -594,7 +594,7 @@ export function OpenFinanceApprovalAndClean({
                               disabled={busy}
                               onClick={() => handleAction('approve', [item.id])}
                               aria-label={`Aprovar ${item.description}`}
-                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                             >
                               <CheckCircle2 className="w-4 h-4" />
                             </button>
@@ -609,7 +609,7 @@ export function OpenFinanceApprovalAndClean({
                                 })
                               }
                               aria-label={`Rejeitar ${item.description}`}
-                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                              className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                             >
                               <XCircle className="w-4 h-4" />
                             </button>

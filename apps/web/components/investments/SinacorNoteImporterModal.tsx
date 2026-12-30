@@ -290,13 +290,13 @@ export function SinacorNoteImporterModal({
                       </td>
                       <td className="py-2 pr-2 font-bold text-slate-900 dark:text-white">{t.ticker}</td>
                       <td className="py-2 pr-2">{t.quantity}</td>
-                      <td className="py-2 pr-2">{brl(t.unit_price)}</td>
-                      <td className="py-2 pr-2 text-amber-600">{brl(t.fees)}</td>
+                      <td className="py-2 pr-2 tabular-nums money-value">{brl(t.unit_price)}</td>
+                      <td className="py-2 pr-2 text-amber-600 dark:text-amber-400 tabular-nums money-value">{brl(t.fees)}</td>
                       <td className="py-2 text-right">
                         {t.is_duplicate ? (
-                          <span className="text-[10px] font-semibold text-amber-600">Já importada</span>
+                          <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">Já importada</span>
                         ) : (
-                          <span className="text-[10px] font-semibold text-emerald-600 inline-flex items-center gap-0.5">
+                          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-0.5">
                             <CheckCircle2 className="w-3 h-3" /> Pronta
                           </span>
                         )}

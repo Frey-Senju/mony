@@ -28,6 +28,7 @@ import {
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { useAuth } from '@/stores/auth/useAuth'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -397,7 +398,12 @@ function AnnualContent() {
                 stroke="#64748b"
                 tickFormatter={(v) => `R$${(Number(v) / 1000).toFixed(0)}k`}
               />
-              <Tooltip formatter={(value) => fmtBRL(Number(value || 0))} />
+              <Tooltip
+                contentStyle={GLASS_TOOLTIP_STYLE}
+                itemStyle={{ color: '#f8fafc' }}
+                labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                formatter={(value) => fmtBRL(Number(value || 0))}
+              />
               <Legend />
               <Bar dataKey="Receitas" fill="#10b981" radius={[6, 6, 0, 0]} />
               <Bar dataKey="Despesas" fill="#ef4444" radius={[6, 6, 0, 0]} />

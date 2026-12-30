@@ -26,6 +26,7 @@ import {
 import { PrivateRoute } from '@/components/auth/PrivateRoute'
 import { useAuth } from '@/stores/auth/useAuth'
 import { useAppearance } from '@/app/_theme/provider'
+import { GLASS_TOOLTIP_STYLE } from '@/components/ui/VisualPrimitives'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 const PT_MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -289,7 +290,12 @@ function CalendarContent() {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={Math.max(2, Math.floor(daysHorizon / 12))} />
                 <YAxis tickFormatter={(v) => `R$ ${(Number(v) / 1000).toFixed(1)}k`} tick={{ fontSize: 11 }} width={68} />
-                <Tooltip formatter={(v) => brl(Number(v ?? 0))} />
+                <Tooltip
+                  contentStyle={GLASS_TOOLTIP_STYLE}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                  formatter={(v) => brl(Number(v ?? 0))}
+                />
                 <ReferenceLine y={0} stroke="#EF4444" strokeDasharray="4 4" />
                 <Area
                   type="monotone"

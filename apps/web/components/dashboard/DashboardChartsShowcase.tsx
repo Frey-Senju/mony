@@ -502,7 +502,7 @@ export function DashboardChartsShowcase({
                         />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val) => formatBRL(Number(val || 0))} />
+                    <Tooltip content={<GlassTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
@@ -652,7 +652,7 @@ export function DashboardChartsShowcase({
               </p>
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={230}>
+            <ResponsiveContainer width="100%" height={230} minWidth={0}>
               <BarChart
                 data={paymentMethodChartData}
                 layout="vertical"
@@ -731,7 +731,7 @@ export function DashboardChartsShowcase({
               </p>
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={230}>
+            <ResponsiveContainer width="100%" height={230} minWidth={0}>
               <BarChart
                 data={installmentWaveData}
                 onClick={(state) => {

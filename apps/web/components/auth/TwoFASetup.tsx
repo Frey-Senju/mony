@@ -6,6 +6,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useAuth } from '@/stores/auth/useAuth'
 
 export interface TwoFASetupProps {
@@ -14,17 +15,23 @@ export interface TwoFASetupProps {
 }
 
 export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
-  const { setup2FA, verify2FA, loading, error } = useAuth()
+  const { setup2FA, verify2FA, loading, error, tokens } = useAuth()
   const [step, setStep] = useState<'request' | 'confirm'>('request')
   const [qrCode, setQrCode] = useState<string>('')
   const [secret, setSecret] = useState<string>('')
   const [backupCodes, setBackupCodes] = useState<string[]>([])
   const [totp, setTotp] = useState('')
   const [validationError, setValidationError] = useState('')
+  const [setupFeedback, setSetupFeedback] = useState<string | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [copiedCodes, setCopiedCodes] = useState(false)
 
   const handleRequestSetup = async () => {
+    setSetupFeedback(null)
+    if (!tokens?.access_token) {
+      setSetupFeedback('Você precisa entrar na sua conta antes de ativar o 2FA.')
+      return
+    }
     try {
       const data = await setup2FA()
       setQrCode(data.qr_code)
@@ -66,9 +73,17 @@ export const TwoFASetup = ({ onSuccess, onCancel }: TwoFASetupProps) => {
           </p>
         </div>
 
-        {error && (
-          <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/40">
-            <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{error}</p>
+        {(error || setupFeedback) && (
+          <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/40 space-y-2">
+            <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{error || setupFeedback}</p>
+            {setupFeedback && (
+              <Link
+                href="/auth/login"
+                className="inline-flex text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                Ir para o login →
+              </Link>
+            )}
           </div>
         )}
 

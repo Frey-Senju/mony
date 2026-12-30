@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { MonyLogo } from '@/components/brand/MonyLogo'
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton'
 
 export const metadata = {
   title: 'Política de Privacidade',
@@ -15,13 +16,16 @@ export default function PrivacyPage() {
           <Link href="/" className="inline-flex">
             <MonyLogo size="md" showWordmark />
           </Link>
-          <Link
-            href="/auth/login"
-            className="liquid-btn liquid-btn-glass px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Voltar ao acesso
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggleButton />
+            <Link
+              href="/auth/login"
+              className="liquid-btn liquid-btn-glass px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Voltar ao acesso
+            </Link>
+          </div>
         </div>
 
         <article className="glass-panel p-6 sm:p-8 space-y-6">
