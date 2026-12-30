@@ -42,7 +42,13 @@ bash infra/cloud-run/setup-gcp.sh
 
 ## Passo 3 — Deploy Inicial & Cloud Scheduler (Onda 3)
 
-Com o bootstrap e segredos prontos, avance para a **Onda 3** (deploy paralelo de `mony-api`, `mony-web`, criação do job `mony-cron-daily` e ativação do workflow `.github/workflows/deploy-cloud-run.yml`).
+Com o bootstrap e segredos prontos, execute o deploy paralelo (usa Cloud Build remoto, não precisa de Docker local):
+```powershell
+.\infra\cloud-run\deploy-initial.ps1 -ProjectId "<SEU_PROJECT_ID>"
+.\infra\cloud-run\setup-scheduler.ps1 -ProjectId "<SEU_PROJECT_ID>" -TestRun
+```
+
+Para ativar o **deploy automático a cada `git push` na `main`**, copie o workflow pronto `infra/cloud-run/github-actions-deploy-cloud-run.yml` para `.github/workflows/deploy-cloud-run.yml` (requer escopo `workflow` no GitHub) e cadastre em **GitHub → Settings → Secrets and variables → Actions → Variables** os 5 valores impressos pelo `setup-gcp.ps1` (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_AR_REPO`, `GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`). O workflow fica inativo (skip seguro) até essas variáveis serem cadastradas.
 
 ---
 

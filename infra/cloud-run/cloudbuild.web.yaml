@@ -1,0 +1,18 @@
+# Cloud Build config for @mony/web (passes NEXT_PUBLIC_API_URL build-arg)
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "-f"
+      - "apps/web/Dockerfile"
+      - "--build-arg"
+      - "NEXT_PUBLIC_API_URL=${_NEXT_PUBLIC_API_URL}"
+      - "-t"
+      - "${_IMAGE_URI}"
+      - "."
+
+images:
+  - "${_IMAGE_URI}"
+
+options:
+  logging: CLOUD_LOGGING_ONLY

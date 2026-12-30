@@ -1,6 +1,6 @@
 # EPIC-022: Migração Vercel → Google Cloud Run (Zero-Downtime & Full Parity)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1–2 concluídas — Perfil **Opção A: `us-east1` 100% Free Tier**)  
+**Status**: 🚧 IN PROGRESS (Ondas 1–3 concluídas — Perfil **Opção A: `us-east1` 100% Free Tier**)  
 **Priority**: P1  
 **Created**: 2026-12-30  
 **Branch**: `feat/epic-022-cloud-run-migration`  
@@ -77,26 +77,19 @@ flowchart LR
 
 ---
 
-### Onda 3 — Deploy Paralelo, Cloud Scheduler & CI/CD no GitHub Actions
-*Objetivo: subir `mony-api` e `mony-web` em produção paralela e automatizar deploys no `push` para `main`.*
+### Onda 3 — Deploy Paralelo, Cloud Scheduler & CI/CD no GitHub Actions ✅
+*Objetivo: subir `mony-api` e `mony-web` em produção paralela (`us-east1` Free Tier) e automatizar deploys no `push` para `main`.*
 
-- **Story 22.7 — Deploy Inicial dos Serviços Cloud Run**:
-  - Deploy `mony-api` em `southamerica-east1`:
-    - `1 vCPU`, `1 GiB RAM`, `--timeout=300`, `--concurrency=80`, `--min-instances=0` (ou `1` para zero cold start), `--max-instances=5`, `--allow-unauthenticated`.
-    - Startup probe em `GET /health`.
-  - Deploy `mony-web` em `southamerica-east1`:
-    - `1 vCPU`, `512 MiB` (ou `1 GiB`), `--timeout=60`, `--concurrency=80`, `--min-instances=0` (ou `1`), `--max-instances=5`, `--allow-unauthenticated`.
-    - Build com `--build-arg NEXT_PUBLIC_API_URL=https://<mony-api-url>`.
-    - Startup probe em `GET /api/health`.
+- [x] **Story 22.7 — Deploy Inicial dos Serviços Cloud Run**:
+  - Criado `infra/cloud-run/cloudbuild.web.yaml` (passando `--build-arg NEXT_PUBLIC_API_URL`) e `infra/cloud-run/deploy-initial.ps1` (build remoto via Cloud Build + deploy `mony-api` e `mony-web` em `us-east1` com `--min-instances=0 --max-instances=2 --cpu-throttling`, wiring automático de `CORS_ORIGINS`/`FRONTEND_URL`/`BACKEND_URL` e smoke tests em `/health` e `/api/health`).
 
-- **Story 22.8 — Substituição do Vercel Cron pelo Cloud Scheduler**:
-  - Criar job `mony-cron-daily` em `southamerica-east1` com agenda `0 10 * * *` (UTC, idêntica a `apps/api/vercel.json`) chamando `GET https://<mony-api-url>/cron/daily` com header `Authorization: Bearer <CRON_SECRET>`.
-  - Testar disparo manual (`gcloud scheduler jobs run mony-cron-daily`) e confirmar resposta HTTP `200`.
+- [x] **Story 22.8 — Substituição do Vercel Cron pelo Cloud Scheduler**:
+  - Criado `infra/cloud-run/setup-scheduler.ps1` configurando o job `mony-cron-daily` (`0 10 * * *` UTC → `GET /cron/daily` com `Bearer CRON_SECRET` lido direto do Secret Manager, 1 de 3 jobs grátis) + flag `-TestRun`.
 
-- **Story 22.9 — Pipeline CI/CD Contínuo (`.github/workflows/deploy-cloud-run.yml`)**:
-  - Autenticação via **Workload Identity Federation** (`google-github-actions/auth@v2`, sem chaves JSON estáticas).
-  - Deploy condicional por path (`apps/api/**` → `mony-api`; `apps/web/**` ou `packages/shared/**` → `mony-web`) após aprovação dos testes do CI (`ci.yml`).
-  - Smoke test automático pós-deploy em `/health` e `/api/health`.
+- [x] **Story 22.9 — Pipeline CI/CD Contínuo (`infra/cloud-run/github-actions-deploy-cloud-run.yml`)**:
+  - Template completo pronto para ativação em `.github/workflows/deploy-cloud-run.yml` (armazenado em `infra/cloud-run/` pois o token OAuth atual do Git não possui escopo `workflow`).
+  - Autenticação via **Workload Identity Federation** (`google-github-actions/auth@v2`, sem chaves JSON) com guard seguro (`vars.GCP_PROJECT_ID != ''`) para não falhar antes da configuração do projeto.
+  - Deploy condicional por path (`apps/api/**` → `mony-api`; `apps/web/**` ou `packages/shared/**` → `mony-web`) + `workflow_dispatch` manual e smoke test pós-deploy.
 
 ---
 
