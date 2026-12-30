@@ -1,6 +1,6 @@
 # EPIC-022: Migração Vercel → Google Cloud Run (Zero-Downtime & Full Parity)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída — Perfil **Opção A: `us-east1` 100% Free Tier**)  
+**Status**: 🚧 IN PROGRESS (Ondas 1–2 concluídas — Perfil **Opção A: `us-east1` 100% Free Tier**)  
 **Priority**: P1  
 **Created**: 2026-12-30  
 **Branch**: `feat/epic-022-cloud-run-migration`  
@@ -61,27 +61,19 @@ flowchart LR
 
 ---
 
-### Onda 2 — Infraestrutura GCP & Provisionamento Seguro (IaC / Scripts)
-*Objetivo: criar os recursos no Google Cloud de forma reproduzível e segura.*
+### Onda 2 — Infraestrutura GCP & Provisionamento Seguro (IaC / Scripts) ✅
+*Objetivo: criar os recursos no Google Cloud de forma reproduzível e segura (100% dentro do Free Tier em `us-east1`).*
 
-- **Story 22.4 — Bootstrap do Projeto GCP**:
-  - Habilitar APIs necessárias: `run.googleapis.com`, `artifactregistry.googleapis.com`, `secretmanager.googleapis.com`, `cloudscheduler.googleapis.com`, `cloudbuild.googleapis.com`, `iamcredentials.googleapis.com`.
-  - Criar repositório Docker no **Artifact Registry** (`southamerica-east1-docker.pkg.dev/<PROJECT_ID>/mony`).
-  - Criar Service Accounts com princípio de menor privilégio:
-    - `mony-api-sa`: acesso somente leitura (`secretmanager.secretAccessor`) aos secrets da API.
-    - `mony-web-sa`: acesso mínimo para servir o frontend.
-    - `mony-deployer-sa`: permissões para push no Artifact Registry e deploy no Cloud Run (usada pelo GitHub Actions via Workload Identity Federation).
+- [x] **Story 22.4 — Bootstrap do Projeto GCP**:
+  - Criados `infra/cloud-run/setup-gcp.ps1` (Windows) e `infra/cloud-run/setup-gcp.sh` (Linux/macOS/Cloud Shell) habilitando APIs (`run`, `artifactregistry`, `secretmanager`, `cloudscheduler`, `cloudbuild`, `iam`, `iamcredentials`), criando o repositório Docker em `us-east1`, Service Accounts de menor privilégio (`mony-api-sa`, `mony-web-sa`, `mony-deployer-sa`) e **Workload Identity Federation** para `Frey-Senju/mony`.
+  - Criada política de retenção `infra/cloud-run/ar-cleanup-policy.json` (mantém apenas as 2 versões mais recentes para ficar ≤ 0,5 GB grátis).
 
-- **Story 22.5 — Migração de Secrets para o GCP Secret Manager**:
-  - Inventariar e cadastrar todos os segredos hoje na Vercel no Secret Manager (sem nunca commitar valores no Git):
-    - `DATABASE_URL`, `DB_SCHEMA`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET`
-    - `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_WEBHOOK_SECRET`
-    - `GEMINI_API_KEY` / `OPENAI_API_KEY` / `GROQ_API_KEY`
-    - `RESEND_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SENTRY_DSN`
-  - Configurar variáveis de URL (`FRONTEND_URL`, `BACKEND_URL`, `CORS_ORIGINS`, `NEXT_PUBLIC_API_URL`) apontando para as novas URLs do Cloud Run / domínio customizado.
+- [x] **Story 22.5 — Migração de Secrets para o GCP Secret Manager (≤ 6 versões ativas = US\$ 0)**:
+  - Criado template `infra/cloud-run/.env.cloudrun.example` separando os 6 segredos críticos (`DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET`, `PLUGGY_CLIENT_SECRET`, `GEMINI_API_KEY`) das env vars não-sensíveis.
+  - Criado `infra/cloud-run/sync-secrets.ps1` com desativação automática de versões antigas para nunca exceder o limite gratuito de 6 versões ativas.
 
-- **Story 22.6 — Script Idempotente de Provisionamento (`infra/cloud-run/`)**:
-  - Criar `infra/cloud-run/setup-gcp.sh` (e guia `infra/cloud-run/README.md`) documentando todos os comandos `gcloud` com flags explícitas para reproduzir ou auditar o ambiente.
+- [x] **Story 22.6 — Guia Operacional (`infra/cloud-run/README.md`)**:
+  - Documentado o passo-a-passo completo de bootstrap, sync de secrets, Budget Alert de US\$ 1 e checklist de cutover zero-downtime.
 
 ---
 
