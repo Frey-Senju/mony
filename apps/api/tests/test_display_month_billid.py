@@ -418,3 +418,51 @@ def test_resolver_from_db_uses_bills_and_tags():
     # ...and its date expands the January window (stored as ending
     # 20/12) so the mirror row of 22/12 resolves to January too.
     assert resolver.display_month(mirror) == "2027-01"
+
+
+# ---------------------------------------------------------------------------
+# Open-bill due inference (tag-only bills missing from GET /bills)
+# ---------------------------------------------------------------------------
+
+from routes.open_finance_pluggy import _add_one_month, _infer_open_bill_dues
+
+
+def test_add_one_month_year_rollover_and_clamp():
+    assert _add_one_month(date(2026, 12, 10)) == date(2027, 1, 10)
+    assert _add_one_month(date(2026, 1, 31)) == date(2026, 2, 28)
+
+
+def test_infer_open_bill_due_visa_january():
+    known = [(date(2026, 10, 28), date(2026, 11, 27), date(2026, 12, 10))]
+    unknown = [(date(2026, 11, 28), date(2026, 12, 28))]
+    assert _infer_open_bill_dues(known, unknown) == [date(2027, 1, 10)]
+
+
+def test_infer_open_bill_due_xp_january():
+    known = [(date(2026, 11, 16), date(2026, 12, 6), date(2026, 12, 15))]
+    unknown = [(date(2026, 12, 9), date(2026, 12, 28))]
+    assert _infer_open_bill_dues(known, unknown) == [date(2027, 1, 15)]
+
+
+def test_infer_open_bill_overlap_is_ambiguous():
+    known = [(date(2026, 10, 28), date(2026, 11, 27), date(2026, 12, 10))]
+    unknown = [(date(2026, 11, 10), date(2026, 12, 5))]
+    assert _infer_open_bill_dues(known, unknown) == [None]
+
+
+def test_infer_open_bill_without_preceding_bill():
+    known = [(date(2026, 10, 28), date(2026, 11, 27), date(2026, 12, 10))]
+    unknown = [(date(2026, 9, 5), date(2026, 9, 27))]
+    assert _infer_open_bill_dues(known, unknown) == [None]
+
+
+def test_infer_open_bill_chains_two_unlisted_bills():
+    known = [(date(2026, 10, 28), date(2026, 11, 27), date(2026, 12, 10))]
+    unknown = [
+        (date(2027, 1, 5), date(2027, 1, 27)),
+        (date(2026, 11, 28), date(2026, 12, 28)),
+    ]
+    assert _infer_open_bill_dues(known, unknown) == [
+        date(2027, 2, 10),
+        date(2027, 1, 10),
+    ]

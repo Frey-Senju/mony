@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import asyncio
+import calendar
 import hashlib
 import hmac
 import json
@@ -351,9 +352,13 @@ async def _sync_pluggy_card_bills(
     from stored Mony rows — so purchases the dedup engine skipped
     (already mirrored from the spreadsheet, already rejected, …) still
     evidence which bill the bank put them on. Windows only ever expand.
-    Bills seen only through transaction tags (the provider's /bills can
-    lag the open bill) are recorded too, with ``due_date`` left empty
-    until /bills reports them; the resolver ignores those until then.
+    Bills seen only through transaction tags (the provider's /bills
+    lists only ISSUED bills, so the current — possibly still open —
+    bill is missing there) get their due date INFERRED: card bills are
+    monthly, so an unlisted bill whose purchase window starts right
+    after a known bill's window closed is due one month after that
+    bill. When /bills later reports the real bill, the upsert above
+    overwrites the inference with the bank's data (same external id).
     """
     raw_bills = await fetch_pluggy_bills(pluggy_account_id)
 
@@ -424,8 +429,67 @@ async def _sync_pluggy_card_bills(
             existing[bid] = row
         _apply_window(row, bid)
 
+    known = [
+        (r.window_start, r.window_end, r.due_date)
+        for r in existing.values()
+        if r.due_date is not None and r.window_start is not None and r.window_end is not None
+    ]
+    unknown_rows = [
+        r
+        for r in existing.values()
+        if r.due_date is None and r.window_start is not None and r.window_end is not None
+    ]
+    if known and unknown_rows:
+        dues = _infer_open_bill_dues(
+            known, [(r.window_start, r.window_end) for r in unknown_rows]
+        )
+        for row, due in zip(unknown_rows, dues):
+            if due is not None:
+                row.due_date = due
+
     db.flush()
     return len(existing)
+
+
+def _add_one_month(d: date) -> date:
+    year = d.year + (1 if d.month == 12 else 0)
+    month = 1 if d.month == 12 else d.month + 1
+    day = min(d.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _infer_open_bill_dues(
+    known: list[tuple[date, date, date]],
+    unknown: list[tuple[date, date]],
+) -> list[date | None]:
+    """Due date for each tag-only bill, or None when it cannot be placed.
+
+    ``known`` entries are (window_start, window_end, due_date) of bills
+    the provider listed; ``unknown`` entries are (window_start,
+    window_end) of bills seen only in transaction tags. Card bills are
+    monthly: an unlisted bill whose window starts after a known bill's
+    window ended — and does not overlap any known window — is due one
+    month after the latest such bill. Several unlisted bills chain in
+    window order. Anything ambiguous (overlap, or no preceding bill)
+    stays None and the resolver falls back for those purchases.
+    """
+    pool = sorted(known, key=lambda k: k[1])
+    result: list[date | None] = [None] * len(unknown)
+    for i in sorted(range(len(unknown)), key=lambda j: unknown[j][0]):
+        start, end = unknown[i]
+        if any(s <= start <= e for s, e, _ in pool):
+            continue
+        anchor_due: date | None = None
+        for _s, e, due in pool:
+            if e < start:
+                anchor_due = due
+        if anchor_due is None:
+            continue
+        due = _add_one_month(anchor_due)
+        result[i] = due
+        pool.append((start, end, due))
+        pool.sort(key=lambda k: k[1])
+    return result
 
 
 def _enrich_bill_ids(
