@@ -17,8 +17,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, func
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from database.base import get_db
 from database.models import (
@@ -31,6 +31,7 @@ from database.models import (
     UserPlan,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import DisplayMonthResolver, month_window
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -54,24 +55,43 @@ def _month_range(today: date) -> tuple[date, date]:
 
 
 def _calculate_spent(db: Session, user_id: UUID, category: str, start: date, end: date) -> Decimal:
-    """Sum expenses for the given category and month range."""
-    total = (
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .join(TransactionCategory, TransactionCategory.transaction_id == Transaction.id)
-        .join(Category, Category.id == TransactionCategory.category_id)
+    """Sum expenses for the given category in the month starting at ``start``.
+
+    Bucketing is by DISPLAY month (utils.display_month): credit-card
+    charges count in their invoice due month; Pix, boleto, transfers,
+    debit and everything else count in their own month.
+    """
+    ym = start.strftime("%Y-%m")
+    stmt_lo, stmt_hi, date_lo, date_hi = month_window(ym)
+    resolver = DisplayMonthResolver.from_db(db, user_id)
+    candidates = (
+        db.query(Transaction)
+        .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
         .filter(
             and_(
                 Transaction.user_id == user_id,
                 Transaction.type == TransactionType.EXPENSE,
-                Transaction.transaction_date >= start,
-                Transaction.transaction_date < end,
                 Transaction.deleted_at.is_(None),
-                func.lower(Category.name) == category.lower(),
+                or_(
+                    and_(Transaction.statement_month >= stmt_lo, Transaction.statement_month <= stmt_hi),
+                    and_(Transaction.transaction_date >= date_lo, Transaction.transaction_date <= date_hi),
+                ),
             )
         )
-        .scalar()
+        .all()
     )
-    return Decimal(str(total or 0))
+    total = Decimal("0.00")
+    for tx in candidates:
+        if resolver.display_month(tx) != ym:
+            continue
+        names = [
+            link.category.name
+            for link in (tx.categories or [])
+            if link.category is not None and link.category.name
+        ]
+        if any(name.lower() == category.lower() for name in names):
+            total += Decimal(str(tx.amount or 0))
+    return total
 
 
 def _alert_level(percentage: Decimal) -> str:

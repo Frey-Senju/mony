@@ -35,6 +35,7 @@ from database.models import (
     TransactionType,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import DisplayMonthResolver
 from utils.uuid_utils import parse_uuid
 
 router = APIRouter(tags=["calendar-and-health"])
@@ -435,6 +436,7 @@ async def get_subscriptions_radar(
         .all()
     )
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
     by_merchant: dict[str, list[Transaction]] = defaultdict(list)
     for tx in txs:
         key = _normalize_merchant(tx.merchant_name or tx.description)
@@ -444,13 +446,14 @@ async def get_subscriptions_radar(
     price_hikes: list[dict[str, Any]] = []
 
     for key, items in by_merchant.items():
-        months = sorted({t.transaction_date.strftime("%Y-%m") for t in items})
+        months = sorted({resolver.display_month(t) for t in items})
         if len(months) < 2:
             continue
-        # Monthly totals for this merchant
+        # Monthly totals for this merchant (display month: card charges
+        # land in their invoice due month)
         month_vals: list[tuple[str, float]] = []
         for ym in months:
-            val = sum(float(t.amount or 0) for t in items if t.transaction_date.strftime("%Y-%m") == ym)
+            val = sum(float(t.amount or 0) for t in items if resolver.display_month(t) == ym)
             month_vals.append((ym, round(val, 2)))
 
         latest_ym, latest_amt = month_vals[-1]
@@ -552,13 +555,14 @@ async def get_financial_health_score(
         .all()
     )
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
     cur_inc = 0.0
     cur_exp = 0.0
     cat_spend: dict[str, float] = defaultdict(float)
     monthly_exp: dict[str, float] = defaultdict(float)
 
     for tx in txs:
-        ym = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+        ym = resolver.display_month(tx)
         amt = float(tx.amount or 0)
         if tx.type == TransactionType.EXPENSE:
             monthly_exp[ym] += amt

@@ -35,6 +35,7 @@ from database.models import (
     TransactionType,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import DisplayMonthResolver
 from utils.uuid_utils import parse_uuid
 
 router = APIRouter(prefix="/insights", tags=["insights"])
@@ -325,7 +326,13 @@ def _clean_merchant_key(tx: Transaction) -> str:
     return cleaned or raw or "Outros"
 
 
-def _tx_effective_ym(tx: Transaction) -> str:
+def _tx_effective_ym(tx: Transaction, resolver: Optional[DisplayMonthResolver] = None) -> str:
+    """Display month of a transaction (utils.display_month): card
+    charges count in their invoice due month; everything else counts
+    in its own month. Without a resolver, falls back to the legacy
+    statement_month-or-date rule."""
+    if resolver is not None:
+        return resolver.display_month(tx)
     if tx.statement_month and len(tx.statement_month) >= 7:
         return tx.statement_month[:7]
     if tx.transaction_date:
@@ -366,8 +373,9 @@ async def get_spending_xray(
         .all()
     )
 
-    txs_a = [t for t in all_txs if _tx_effective_ym(t) == ym_a]
-    txs_b = [t for t in all_txs if _tx_effective_ym(t) == ym_b]
+    resolver = DisplayMonthResolver.from_db(db, uid)
+    txs_a = [t for t in all_txs if _tx_effective_ym(t, resolver) == ym_a]
+    txs_b = [t for t in all_txs if _tx_effective_ym(t, resolver) == ym_b]
 
     def _summarize(tx_list: list[Transaction]) -> tuple[float, float, dict[str, float]]:
         inc = 0.0
@@ -628,6 +636,7 @@ async def global_search(
         .limit(4)
         .all()
     )
+    resolver = DisplayMonthResolver.from_db(db, uid)
 
     return {
         "query": term,
@@ -638,7 +647,7 @@ async def global_search(
                 "amount": float(t.amount or 0),
                 "type": t.type.value if hasattr(t.type, "value") else str(t.type),
                 "date": t.transaction_date.isoformat() if t.transaction_date else "",
-                "statement_month": _tx_effective_ym(t),
+                "statement_month": _tx_effective_ym(t, resolver),
                 "category_name": _tx_cat_name(t),
             }
             for t in txs
@@ -673,6 +682,7 @@ async def get_tags_summary(
     carry #tags (e.g. #viagem, #obra, #reembolso) with totals, period & items.
     """
     uid = parse_uuid(user_id, "user_id")
+    resolver = DisplayMonthResolver.from_db(db, uid)
     rows = (
         db.query(Transaction)
         .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
@@ -693,7 +703,7 @@ async def get_tags_summary(
         amt = float(tx.amount or 0)
         tx_date = tx.transaction_date.isoformat() if tx.transaction_date else ""
         cname = _tx_cat_name(tx)
-        ym = _tx_effective_ym(tx)
+        ym = _tx_effective_ym(tx, resolver)
         for raw_tag in raw_tags:
             cleaned = str(raw_tag).strip()
             if not cleaned:
@@ -890,9 +900,10 @@ async def get_net_worth_history(
         .all()
     )
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
     net_by_ym: dict[str, float] = {ym: 0.0 for _, _, ym in ym_list}
     for tx in txs:
-        ym = _tx_effective_ym(tx)
+        ym = _tx_effective_ym(tx, resolver)
         if ym not in net_by_ym:
             continue
         amt = float(tx.amount or 0)

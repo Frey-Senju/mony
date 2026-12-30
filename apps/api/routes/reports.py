@@ -18,7 +18,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, extract, func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from database.base import get_db
@@ -30,6 +30,7 @@ from database.models import (
     TransactionType,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import DisplayMonthResolver, month_window
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -199,30 +200,59 @@ async def monthly_summary(
     Accepts either ``year``+``month`` (monthly calendar mode) or
     ``start_date``+``end_date`` (custom range). Both params of the chosen mode
     must be present; mixing modes returns 422.
+
+    Monthly mode buckets transactions by DISPLAY month (utils.display_month):
+    credit-card charges count in their invoice due month, not the purchase
+    month. Custom date ranges keep raw transaction-date semantics.
     """
     range_start, range_end, period = _resolve_date_range(year, month, start_date, end_date)
 
-    rows = (
-        db.query(Transaction.type, func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(
-            and_(
-                Transaction.user_id == UUID(user_id),
-                Transaction.transaction_date >= range_start,
-                Transaction.transaction_date < range_end,
-                Transaction.deleted_at.is_(None),
-            )
-        )
-        .group_by(Transaction.type)
-        .all()
-    )
-
     total_income = Decimal("0.00")
     total_expenses = Decimal("0.00")
-    for tx_type, total in rows:
-        if tx_type == TransactionType.INCOME:
-            total_income = Decimal(str(total or 0))
-        elif tx_type == TransactionType.EXPENSE:
-            total_expenses = Decimal(str(total or 0))
+    if start_date is None and end_date is None:
+        ym = f"{year:04d}-{month:02d}"
+        stmt_lo, stmt_hi, date_lo, date_hi = month_window(ym)
+        resolver = DisplayMonthResolver.from_db(db, UUID(user_id))
+        candidates = (
+            db.query(Transaction)
+            .filter(
+                and_(
+                    Transaction.user_id == UUID(user_id),
+                    Transaction.deleted_at.is_(None),
+                    or_(
+                        and_(Transaction.statement_month >= stmt_lo, Transaction.statement_month <= stmt_hi),
+                        and_(Transaction.transaction_date >= date_lo, Transaction.transaction_date <= date_hi),
+                    ),
+                )
+            )
+            .all()
+        )
+        for tx in candidates:
+            if resolver.display_month(tx) != ym:
+                continue
+            if tx.type == TransactionType.INCOME:
+                total_income += Decimal(str(tx.amount or 0))
+            elif tx.type == TransactionType.EXPENSE:
+                total_expenses += Decimal(str(tx.amount or 0))
+    else:
+        rows = (
+            db.query(Transaction.type, func.coalesce(func.sum(Transaction.amount), 0))
+            .filter(
+                and_(
+                    Transaction.user_id == UUID(user_id),
+                    Transaction.transaction_date >= range_start,
+                    Transaction.transaction_date < range_end,
+                    Transaction.deleted_at.is_(None),
+                )
+            )
+            .group_by(Transaction.type)
+            .all()
+        )
+        for tx_type, total in rows:
+            if tx_type == TransactionType.INCOME:
+                total_income = Decimal(str(total or 0))
+            elif tx_type == TransactionType.EXPENSE:
+                total_expenses = Decimal(str(total or 0))
 
     net_balance = total_income - total_expenses
 
@@ -253,35 +283,74 @@ async def category_breakdown(
 
     Accepts either ``year``+``month`` or ``start_date``+``end_date``.
     Transactions not associated with a category appear as "Uncategorized".
+
+    Monthly mode buckets by DISPLAY month (utils.display_month): card
+    charges count in their invoice due month. Custom ranges keep raw
+    transaction-date semantics.
     """
     range_start, range_end, period = _resolve_date_range(year, month, start_date, end_date)
 
-    # LEFT JOIN transactions -> transaction_categories -> categories
-    # so transactions with no category row still appear (as "Uncategorized").
-    rows = (
-        db.query(
-            Category.id,
-            Category.name,
-            func.coalesce(func.sum(Transaction.amount), 0).label("total"),
-        )
-        .select_from(Transaction)
-        .outerjoin(
-            TransactionCategory,
-            TransactionCategory.transaction_id == Transaction.id,
-        )
-        .outerjoin(Category, Category.id == TransactionCategory.category_id)
-        .filter(
-            and_(
-                Transaction.user_id == UUID(user_id),
-                Transaction.type == TransactionType.EXPENSE,
-                Transaction.transaction_date >= range_start,
-                Transaction.transaction_date < range_end,
-                Transaction.deleted_at.is_(None),
+    if start_date is None and end_date is None:
+        ym = f"{year:04d}-{month:02d}"
+        stmt_lo, stmt_hi, date_lo, date_hi = month_window(ym)
+        resolver = DisplayMonthResolver.from_db(db, UUID(user_id))
+        candidates = (
+            db.query(Transaction)
+            .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
+            .filter(
+                and_(
+                    Transaction.user_id == UUID(user_id),
+                    Transaction.type == TransactionType.EXPENSE,
+                    Transaction.deleted_at.is_(None),
+                    or_(
+                        and_(Transaction.statement_month >= stmt_lo, Transaction.statement_month <= stmt_hi),
+                        and_(Transaction.transaction_date >= date_lo, Transaction.transaction_date <= date_hi),
+                    ),
+                )
             )
+            .all()
         )
-        .group_by(Category.id, Category.name)
-        .all()
-    )
+        grouped: dict[tuple[Optional[str], str], Decimal] = {}
+        for tx in candidates:
+            if resolver.display_month(tx) != ym:
+                continue
+            links = tx.categories or []
+            if not links:
+                key = (None, "Uncategorized")
+                grouped[key] = grouped.get(key, Decimal("0.00")) + Decimal(str(tx.amount or 0))
+            for link in links:
+                cat = link.category
+                key = (str(cat.id) if cat is not None and cat.id is not None else None,
+                       cat.name if cat is not None and cat.name else "Uncategorized")
+                grouped[key] = grouped.get(key, Decimal("0.00")) + Decimal(str(tx.amount or 0))
+        rows = [(cid, cname, total) for (cid, cname), total in grouped.items()]
+    else:
+        # LEFT JOIN transactions -> transaction_categories -> categories
+        # so transactions with no category row still appear (as "Uncategorized").
+        rows = (
+            db.query(
+                Category.id,
+                Category.name,
+                func.coalesce(func.sum(Transaction.amount), 0).label("total"),
+            )
+            .select_from(Transaction)
+            .outerjoin(
+                TransactionCategory,
+                TransactionCategory.transaction_id == Transaction.id,
+            )
+            .outerjoin(Category, Category.id == TransactionCategory.category_id)
+            .filter(
+                and_(
+                    Transaction.user_id == UUID(user_id),
+                    Transaction.type == TransactionType.EXPENSE,
+                    Transaction.transaction_date >= range_start,
+                    Transaction.transaction_date < range_end,
+                    Transaction.deleted_at.is_(None),
+                )
+            )
+            .group_by(Category.id, Category.name)
+            .all()
+        )
 
     # Build raw items (Decimal totals, no percentages yet).
     raw_items: list[tuple[Optional[str], str, Decimal]] = []
@@ -360,25 +429,30 @@ async def annual_summary(
 
     Months with no transactions appear with zeros. The ``totals`` item
     (month=0) is the yearly aggregate.
-    """
-    year_start = date(year, 1, 1)
-    year_end = date(year + 1, 1, 1)
 
-    rows = (
-        db.query(
-            extract("month", Transaction.transaction_date).label("m"),
-            Transaction.type,
-            func.coalesce(func.sum(Transaction.amount), 0).label("total"),
-        )
+    Bucketing is by DISPLAY month (utils.display_month): a card purchase
+    made in December whose invoice is due in January counts in January —
+    including across the year boundary.
+    """
+    resolver = DisplayMonthResolver.from_db(db, UUID(user_id))
+    candidates = (
+        db.query(Transaction)
         .filter(
             and_(
                 Transaction.user_id == UUID(user_id),
-                Transaction.transaction_date >= year_start,
-                Transaction.transaction_date < year_end,
                 Transaction.deleted_at.is_(None),
+                or_(
+                    and_(
+                        Transaction.statement_month >= f"{year - 1:04d}-11",
+                        Transaction.statement_month <= f"{year + 1:04d}-02",
+                    ),
+                    and_(
+                        Transaction.transaction_date >= date(year - 1, 11, 1),
+                        Transaction.transaction_date <= date(year + 1, 2, 28),
+                    ),
+                ),
             )
         )
-        .group_by("m", Transaction.type)
         .all()
     )
 
@@ -387,12 +461,15 @@ async def annual_summary(
         m: {"income": Decimal("0.00"), "expenses": Decimal("0.00")}
         for m in range(1, 13)
     }
-    for m, tx_type, total in rows:
-        m_int = int(m)
-        amount = Decimal(str(total or 0))
-        if tx_type == TransactionType.INCOME:
+    for tx in candidates:
+        ym = resolver.display_month(tx)
+        if not ym.startswith(f"{year:04d}-"):
+            continue
+        m_int = int(ym[5:7])
+        amount = Decimal(str(tx.amount or 0))
+        if tx.type == TransactionType.INCOME:
             data[m_int]["income"] += amount
-        elif tx_type == TransactionType.EXPENSE:
+        elif tx.type == TransactionType.EXPENSE:
             data[m_int]["expenses"] += amount
 
     months = [
@@ -452,7 +529,8 @@ async def get_annual_cashflow(
 
     Computes monthly gains, expenses, % committed, surplus, cumulative balance,
     per-category 12-month matrix, averages, medians, totals, and live account
-    reserves — honoring `statement_month` when set for invoice competency.
+    reserves — bucketing by DISPLAY month (utils.display_month): credit-card
+    charges count in their invoice due month, not the purchase month.
     """
     uid = UUID(user_id)
     target_year = year or date.today().year
@@ -460,6 +538,7 @@ async def get_annual_cashflow(
     year_start = date(target_year, 1, 1)
     year_end = date(target_year + 1, 1, 1)
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
     txs = (
         db.query(Transaction)
         .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
@@ -469,9 +548,8 @@ async def get_annual_cashflow(
             or_(
                 Transaction.statement_month.like(f"{year_prefix}%"),
                 and_(
-                    Transaction.statement_month.is_(None),
-                    Transaction.transaction_date >= year_start,
-                    Transaction.transaction_date < year_end,
+                    Transaction.transaction_date >= year_start - timedelta(days=92),
+                    Transaction.transaction_date < year_end + timedelta(days=92),
                 ),
             ),
         )
@@ -484,13 +562,10 @@ async def get_annual_cashflow(
     category_totals: dict[str, float] = {}
 
     for tx in txs:
-        if tx.statement_month and tx.statement_month.startswith(year_prefix):
-            try:
-                m_idx = int(tx.statement_month.split("-")[1])
-            except (ValueError, IndexError):
-                m_idx = tx.transaction_date.month
-        else:
-            m_idx = tx.transaction_date.month
+        ym = resolver.display_month(tx)
+        if not ym.startswith(year_prefix):
+            continue
+        m_idx = int(ym[5:7])
 
         if not (1 <= m_idx <= 12):
             continue
@@ -644,15 +719,21 @@ async def get_reports_analytics(
     prev3_yms = {ym for ym, _ in months_12[-4:-1]}
 
     oldest_ym = months_12[0][0]
-    cutoff = date(int(oldest_ym[:4]), int(oldest_ym[5:7]), 1) - timedelta(days=32)
+    # Widened from 32 to 95 days: a card purchase up to ~2 months before the
+    # window can still display inside it (invoice due month >= purchase month).
+    cutoff = date(int(oldest_ym[:4]), int(oldest_ym[5:7]), 1) - timedelta(days=95)
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
     txs = (
         db.query(Transaction)
         .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
         .filter(
             Transaction.user_id == uid,
             Transaction.deleted_at.is_(None),
-            Transaction.transaction_date >= cutoff,
+            or_(
+                Transaction.statement_month >= oldest_ym,
+                Transaction.transaction_date >= cutoff,
+            ),
             Transaction.type.in_([TransactionType.INCOME, TransactionType.EXPENSE, TransactionType.REFUND]),
         )
         .all()
@@ -671,7 +752,7 @@ async def get_reports_analytics(
     merchant_map: dict[str, dict[str, float | int]] = defaultdict(lambda: {"total": 0.0, "count": 0})
 
     for tx in txs:
-        ym = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+        ym = resolver.display_month(tx)
         if ym not in ym_set_12:
             continue
         amt = float(tx.amount or 0)
@@ -1004,6 +1085,7 @@ async def get_daily_cashflow_forecast(
     )
     card_account_ids = [c.account_id for c in cards if c.account_id]
     card_txs: list[Transaction] = []
+    resolver = DisplayMonthResolver.from_db(db, uid)
     if card_account_ids:
         ym_keys = {f"{y:04d}-{m:02d}" for y, m in months_in_window}
         card_txs = (
@@ -1016,11 +1098,10 @@ async def get_daily_cashflow_forecast(
             )
             .all()
         )
-        # Keep only transactions matching window months
-        card_txs = [
-            t for t in card_txs
-            if (t.statement_month or (t.transaction_date.strftime("%Y-%m") if t.transaction_date else "")) in ym_keys
-        ]
+        # Keep only transactions whose DISPLAY month (invoice due month
+        # for card charges) matches the window months, so each bill is
+        # projected on the due_day of the month it is actually due.
+        card_txs = [t for t in card_txs if resolver.display_month(t) in ym_keys]
 
     for card in cards:
         for idx, (y, m) in enumerate(months_in_window):
@@ -1033,7 +1114,7 @@ async def get_daily_cashflow_forecast(
                 float(t.amount or 0)
                 for t in card_txs
                 if card.account_id and t.account_id == card.account_id
-                and (t.statement_month or t.transaction_date.strftime("%Y-%m")) == ym
+                and resolver.display_month(t) == ym
             )
             if bill_total <= 0 and idx == 0 and float(card.pluggy_balance or 0) > 0:
                 bill_total = float(card.pluggy_balance or 0)
