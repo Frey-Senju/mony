@@ -156,7 +156,12 @@ def test_pix_on_card_account_never_migrates():
     assert _resolver().display_month(tx) == "2026-12"
 
 
-def test_pix_mirrored_from_sheet_never_migrates():
+def test_pix_mirrored_from_sheet_keeps_tab_month():
+    # User correction, 2026-12-30: the spreadsheet is the official
+    # guide — a sheet row displays in its tab month even when it is a
+    # Pix with an October movement date sitting in the November tab
+    # (this fixture is the real OPEN AI (EBANX) row). Open Finance and
+    # manual Pix rows still never migrate (tests below).
     tx = _tx(
         CHECKING_ACCT,
         payment_method="pix",
@@ -164,14 +169,16 @@ def test_pix_mirrored_from_sheet_never_migrates():
         transaction_date=date(2026, 10, 7),
         statement_month="2026-11",
     )
-    assert _resolver().display_month(tx) == "2026-10"
+    assert _resolver().display_month(tx) == "2026-11"
 
 
 def test_boleto_never_migrates():
+    # A boleto NOT originated from the sheet: a foreign stored
+    # statement_month never moves it.
     tx = _tx(
         CHECKING_ACCT,
         payment_method="boleto",
-        source="sheet_mirror",
+        source="manual",
         transaction_date=date(2026, 12, 10),
         statement_month="2027-01",
     )
@@ -315,7 +322,7 @@ def _seed(client, db, user, checking, headers):
     ids["pix"] = add(checking.id, 300.00, date(2026, 12, 5), "2027-01",
                      "pix", "open_finance", desc="Pix enviado")
     ids["boleto"] = add(checking.id, 400.00, date(2026, 12, 10), "2027-01",
-                        "boleto", "sheet_mirror", desc="Aluguel")
+                        "boleto", "manual", desc="Aluguel")
     ids["income"] = add(checking.id, 5000.00, date(2026, 12, 2), "2027-01",
                          "pix", "open_finance", desc="Salário",
                          tx_type=TransactionType.INCOME)

@@ -13,10 +13,14 @@ order:
 
 1. the purchase's own stored bill id -> that bill's due month;
 2. the purchase date inside a known bill's purchase window -> that
-   bill's due month (this is what places sheet-mirror rows, which carry
-   no bill id, on their real invoice);
-3. the PR #39 fallback (sheet rows keep their stored month; other rows
-   use the closing/due profile).
+   bill's due month;
+3. the PR #39 fallback (other rows use the closing/due profile).
+
+Sheet-originated rows are NOT governed by this order: since the
+user's correction later on 2026-12-30 ("a planilha é o guia oficial"),
+a row that exists in a spreadsheet tab displays in the tab month —
+see test_display_month_sheet_wins.py. The bill cases below therefore
+use Open Finance rows (no sheet counterpart) only.
 
 Cases below mirror the production reconciliation of 2026-12-30.
 """
@@ -131,41 +135,50 @@ def test_unknown_bill_id_falls_through_to_window():
 
 
 # ---------------------------------------------------------------------------
-# 2. Purchase windows place untagged (mirror) rows on their real bill
+# 2. Sheet rows NEVER follow bill windows (user correction, 2026-12-30:
+# the spreadsheet is the official guide; the invoice rule applies only
+# to purchases that exist in no tab). PRs #40–#43 originally placed
+# mirror rows on their real bill; that moved 62 December-tab items
+# (R$ 5.274,61) into January and the user rejected the divergence.
 # ---------------------------------------------------------------------------
 
 
-def test_mirror_row_inside_window_moves_to_bill_due_month():
-    # The 55 Visa mirror purchases of December: stored with the sheet
-    # (purchase) month, all inside the January bill's window.
+def test_mirror_row_inside_window_keeps_tab_month():
+    # The 55 Visa mirror purchases of the December tab: stored with the
+    # tab month, all inside the January bill's window — they stay in
+    # December, because they ARE in the December tab.
     tx = _tx(VISA, source="sheet_mirror", transaction_date=date(2026, 12, 15))
-    assert _resolver().display_month(tx) == "2027-01"
+    assert _resolver().display_month(tx) == "2026-12"
 
 
-def test_mirror_row_on_real_closing_day_stays_with_that_bill():
-    # 27/11 was the real closing day of the December Visa bill.
+def test_mirror_row_on_real_closing_day_keeps_tab_month():
+    # 27/11 was the real closing day of the December Visa bill, but a
+    # mirror row stored with the November tab month stays in November.
     tx = _tx(
         VISA,
         source="sheet_mirror",
         transaction_date=date(2026, 11, 27),
         statement_month="2026-11",
     )
-    assert _resolver().display_month(tx) == "2026-12"
+    assert _resolver().display_month(tx) == "2026-11"
 
 
 def test_gap_date_belongs_to_the_next_bill():
     # 07/12 and 08/12 sit between the two XP windows: charged after the
     # December bill's last tagged purchase, so they belong to January's.
+    # (Open Finance rows — no sheet counterpart — keep the bill rule.)
     for day in (7, 8):
-        tx = _tx(XP, source="sheet_mirror", transaction_date=date(2026, 12, day))
+        tx = _tx(XP, transaction_date=date(2026, 12, day))
         assert _resolver().display_month(tx) == "2027-01"
 
 
-def test_xp_firm_items_move_to_january():
-    # Confirmed against the official XP invoice due 15/01/2027.
+def test_xp_firm_items_of_the_december_tab_stay_in_december():
+    # Clube Livelo 09/12, Manual 17/12 and 28/12, Clube iFood 19/12:
+    # confirmed on the official XP invoice due 15/01/2027, but they sit
+    # in the spreadsheet's December tab — the tab governs.
     for day in (9, 17, 19, 28):
         tx = _tx(XP, source="sheet_mirror", transaction_date=date(2026, 12, day))
-        assert _resolver().display_month(tx) == "2027-01", day
+        assert _resolver().display_month(tx) == "2026-12", day
 
 
 def test_xp_items_of_the_december_bill_stay_in_december():
@@ -415,9 +428,9 @@ def test_resolver_from_db_uses_bills_and_tags():
     resolver = DisplayMonthResolver.from_db(db, user.id)
     # The tagged transaction resolves by its own bill id...
     assert resolver.display_month(tagged) == "2027-01"
-    # ...and its date expands the January window (stored as ending
-    # 20/12) so the mirror row of 22/12 resolves to January too.
-    assert resolver.display_month(mirror) == "2027-01"
+    # ...but the mirror row of 22/12 keeps its tab month (stored
+    # 2026-12): sheet rows never follow bill windows (2026-12-30).
+    assert resolver.display_month(mirror) == "2026-12"
 
 
 # ---------------------------------------------------------------------------
@@ -517,8 +530,11 @@ def test_resolver_from_db_open_bill_window():
     db.commit()
 
     resolver = DisplayMonthResolver.from_db(db, user.id)
-    # Inside the inferred open window (28/11..01/01): January bill.
-    assert resolver.display_month(mirror_dec) == "2027-01"
+    # The mirror row keeps its tab month even inside the inferred open
+    # window (sheet wins, 2026-12-30); the untagged OF purchase of
+    # 28/11 has no sheet counterpart, so the inferred open window puts
+    # it on the January bill.
+    assert resolver.display_month(mirror_dec) == "2026-12"
     assert resolver.display_month(of_nov28) == "2027-01"
     # Beyond the cap: PR #39 fallback (sheet row keeps its stored month).
     assert resolver.display_month(mirror_far) == "2027-03"

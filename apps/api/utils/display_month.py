@@ -1,53 +1,45 @@
 """
 Display-month resolution for monthly reports.
 
-User decision (2026-12-29, stated three times, final wording): ONLY
-credit-card purchases move to the month their invoice is DUE. Everything
-else — Pix, boleto, transfers, debit, income — stays in the month of the
-movement itself (its transaction date) and never migrates. This mirrors
-the user's spreadsheet, where card purchases sit in the due month's tab
-and all other movements sit in their own month.
+GOVERNING RULE (user correction, 2026-12-30, after PRs #40–#43): the
+spreadsheet "Economias & Organizações" is the OFFICIAL guide for the
+month of every entry. A transaction that exists in a spreadsheet tab
+displays in THAT tab's month, always. The invoice machinery (provider
+bill id / bill windows / closing-day profile) applies ONLY to card
+purchases that exist in no tab. Verbatim instruction: "A planilha é
+pra ser o guia oficial no negócio. Se tiver diferente da planilha,
+então tem coisa errada no aplicativo."
 
-``DisplayMonthResolver.display_month(tx)`` is the single source of truth
-for "which YYYY-MM bucket does this transaction belong to in monthly
-reports":
+How the sheet wins, in resolution order:
 
-- Real card charges (expense/refund on a credit-card account with
-  ``payment_method`` ``credit_card`` or unset — the PR #35 convention;
-  Pix/boleto/debit/transfer rows sitting on a card account are NOT card
-  charges):
-  - Provider bill assignment wins over every heuristic (PR #40): when
-    the bank tagged the purchase with a bill id
-    (``creditCardMetadata.billId``, stored in ``origin_metadata``) and
-    that bill's real due date is known (Pluggy ``GET /bills``), the
-    purchase belongs to that bill's due month. When the purchase date
-    falls inside a known bill's purchase window for the account (the
-    first/last tagged purchase dates of each bill, frontiers between
-    consecutive bills), it belongs to that bill's due month too — this
-    is what places sheet-mirror rows, which carry no bill id, on their
-    real invoice. Real closings move month to month (Bradesco Visa
-    closed on the 27th in one cycle, the 29th in the next), so a fixed
-    closing-day profile misplaces boundary purchases; the bank's own
-    bill assignment does not. The CURRENT (still open) bill is not
-    listed by the provider yet and its purchases carry no tag, so the
-    resolver infers its window: it starts the day after the latest
-    known bill window ends, is due one month after that bill, and is
-    capped at 35 days (see ``_append_open_bill_window``).
-  - Sheet-originated rows (``sheet_mirror`` / ``spreadsheet``) outside
-    every known bill window keep their stored ``statement_month``: the
-    mirror already writes the sheet month, which IS the due month.
-    Recomputing from the purchase date would shift them a second time
-    (e.g. a January sheet row pushed into February).
-  - All other sources (Open Finance approvals, manual entries) are
-    computed from the card profile's closing/due days — the stored
-    ``statement_month`` on those rows is the purchase month written at
-    sync time and is deliberately ignored here.
-  - When the account has no active card profile, fall back to the
-    stored ``statement_month`` / purchase month (nothing reliable to
-    compute from; the profile is the only source of closing/due days).
-- Every other transaction: the transaction date's month, unconditionally
-  — a stored ``statement_month`` never moves a Pix, a boleto, a
-  transfer, a debit charge or an income entry.
+- Sheet-originated rows (``sheet_mirror`` / ``spreadsheet``) display in
+  their stored ``statement_month`` — the mirror/importer writes the tab
+  month there — on EVERY account type, card or not. The bill resolver
+  never applies to them. (PRs #40–#43 let bill windows move mirror rows
+  to the invoice's due month; that diverged Mony from the tabs —
+  e.g. 62 December-tab items, R$ 5.274,61, showed in January — and the
+  user rejected it.)
+- Open Finance card charges WITH a sheet counterpart follow the tab
+  too. A counterpart is the same purchase identifiable on the same
+  account by equal amount, a sheet anchor date (the sheet row's
+  ``original_purchase_date``) within ±3 days of the bank date, and a
+  similar establishment description. Two mechanisms, in order:
+  1. sheet anchors loaded from the sheet rows themselves
+     (``_sheet_counterpart_month``);
+  2. a stored ``statement_month`` that differs from the purchase month:
+     the Pluggy sync always stores the purchase month, so a different
+     stored month can only be a deliberate sheet calibration written
+     at reconciliation time (the mirror dedup-skips its row against
+     the already-existing OF transaction and records the tab month on
+     it instead) — the calibration wins over the bill assignment.
+- Card purchases with NO sheet counterpart keep the invoice rule
+  (PR #40/#39): provider bill assignment (bill id tag, then purchase
+  window — including the inferred open-bill window), then the card
+  profile's closing/due days, then stored/purchase month.
+- Everything that is not a card charge and not sheet-originated — Pix,
+  boleto, transfers, debit, income — stays in the month of the movement
+  itself (its transaction date) and never migrates (user decision,
+  2026-12-29).
 
 Nothing here writes data: the month is derived at read time, so stored
 transactions are never edited.
@@ -58,6 +50,7 @@ from __future__ import annotations
 import calendar
 import logging
 import re
+import unicodedata
 from datetime import date, timedelta
 from typing import Any, Optional
 from uuid import UUID
@@ -162,6 +155,44 @@ def _stored_or_date_ym(tx: Transaction) -> str:
     return tx.transaction_date.strftime("%Y-%m")
 
 
+def _normalize_desc(text: Optional[str]) -> str:
+    """Uppercase, accent-free, punctuation-collapsed description."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    ascii_text = decomposed.encode("ascii", "ignore").decode("ascii")
+    cleaned = re.sub(r"[^A-Z0-9]+", " ", ascii_text.upper())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _desc_similarity(a: str, b: str) -> float:
+    """Token-overlap coefficient between two normalized descriptions.
+
+    1.0 when one description's tokens are a subset of the other's
+    (bank names are usually the sheet name plus noise, or vice versa);
+    otherwise the share of shared tokens over the smaller token set.
+    """
+    tokens_a = set(a.split())
+    tokens_b = set(b.split())
+    if not tokens_a or not tokens_b:
+        return 0.0
+    shared = len(tokens_a & tokens_b)
+    if shared == 0:
+        return 0.0
+    return shared / min(len(tokens_a), len(tokens_b))
+
+
+# A sheet anchor: one spreadsheet row as seen through its Mony sheet
+# transaction — (amount, normalized description, anchor purchase date,
+# tab month). The anchor date is the sheet's own "Data da Compra"
+# (``original_purchase_date``), NOT the mirror row's transaction date,
+# which sits in the tab month by construction.
+SheetAnchor = tuple[float, str, date, str]
+
+_SHEET_MATCH_MAX_DAYS = 3
+_SHEET_MATCH_MIN_SIMILARITY = 0.5
+
+
 _OPEN_BILL_MAX_DAYS = 35
 
 
@@ -203,6 +234,7 @@ class DisplayMonthResolver:
         credit_card_account_ids: set[UUID],
         bill_due_months: Optional[dict[tuple[UUID, str], str]] = None,
         bill_windows: Optional[dict[UUID, list[tuple[date, date, str]]]] = None,
+        sheet_anchors: Optional[dict[UUID, list[SheetAnchor]]] = None,
     ) -> None:
         # account_id -> (closing_day, due_day)
         self.card_profiles = card_profiles
@@ -212,6 +244,10 @@ class DisplayMonthResolver:
         # account_id -> [(window_start, window_end, due_ym)] sorted by
         # window_end: the purchase window of each known bill.
         self.bill_windows = bill_windows or {}
+        # account_id -> [SheetAnchor]: spreadsheet rows on card
+        # accounts, used to pull an Open Finance charge that exists in
+        # a tab back to the tab's month.
+        self.sheet_anchors = sheet_anchors or {}
 
     @classmethod
     def from_db(cls, db: Session, user_id: UUID) -> "DisplayMonthResolver":
@@ -241,7 +277,89 @@ class DisplayMonthResolver:
                 if card.account_id is not None and card.closing_day and card.due_day:
                     profiles[card.account_id] = (int(card.closing_day), int(card.due_day))
         bill_due_months, bill_windows = cls._load_bills(db, user_id, cc_ids)
-        return cls(profiles, cc_ids, bill_due_months, bill_windows)
+        sheet_anchors = cls._load_sheet_anchors(db, user_id, cc_ids)
+        return cls(profiles, cc_ids, bill_due_months, bill_windows, sheet_anchors)
+
+    @staticmethod
+    def _load_sheet_anchors(
+        db: Session, user_id: UUID, cc_ids: set[UUID]
+    ) -> dict[UUID, list[SheetAnchor]]:
+        """Spreadsheet rows on card accounts, as match anchors.
+
+        Only sheet-originated rows with a stored tab month qualify.
+        Any failure degrades to no anchors (the stored-month
+        calibration and the bill rules still apply) — never breaks a
+        report.
+        """
+        anchors: dict[UUID, list[SheetAnchor]] = {}
+        if not cc_ids:
+            return anchors
+        try:
+            rows = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.user_id == user_id,
+                    Transaction.account_id.in_(cc_ids),
+                    Transaction.deleted_at.is_(None),
+                    Transaction.source.in_(tuple(SHEET_SOURCES)),
+                    Transaction.statement_month.isnot(None),
+                )
+                .all()
+            )
+        except Exception:  # noqa: BLE001 — anchors are an enhancement
+            logger.exception("Failed to load sheet anchors for display-month resolver")
+            return {}
+        for row in rows:
+            if row.account_id is None or row.amount is None:
+                continue
+            stmt = row.statement_month
+            if not stmt or not _YM_RE.match(stmt):
+                continue
+            anchor_date = row.original_purchase_date or row.transaction_date
+            if anchor_date is None:
+                continue
+            anchors.setdefault(row.account_id, []).append(
+                (
+                    float(row.amount),
+                    _normalize_desc(row.description),
+                    anchor_date,
+                    stmt,
+                )
+            )
+        return anchors
+
+    def _sheet_counterpart_month(self, tx: Transaction) -> Optional[str]:
+        """Tab month of this charge's spreadsheet counterpart, if any.
+
+        Same purchase = same account, equal amount, the sheet row's
+        own purchase date within ±3 days of the bank date (the mirror
+        historically records a purchase one day before the bank does),
+        and a similar establishment description. Installment rows are
+        anchored on the FIRST purchase date, so later installments sit
+        months away from their anchor and never match — they keep the
+        invoice rule, which is what the tabs themselves do (each
+        installment row's tab follows its own due month).
+        """
+        candidates = self.sheet_anchors.get(tx.account_id)
+        if not candidates or tx.transaction_date is None or tx.amount is None:
+            return None
+        tx_desc = _normalize_desc(tx.description)
+        if not tx_desc:
+            return None
+        best: Optional[tuple[int, float, str]] = None
+        for amount, desc, anchor_date, tab_month in candidates:
+            if abs(amount - float(tx.amount)) > 0.005:
+                continue
+            day_diff = abs((anchor_date - tx.transaction_date).days)
+            if day_diff > _SHEET_MATCH_MAX_DAYS:
+                continue
+            similarity = _desc_similarity(tx_desc, desc)
+            if similarity < _SHEET_MATCH_MIN_SIMILARITY:
+                continue
+            ranked = (day_diff, -similarity, tab_month)
+            if best is None or ranked < best:
+                best = ranked
+        return best[2] if best is not None else None
 
     @staticmethod
     def _load_bills(
@@ -379,14 +497,33 @@ class DisplayMonthResolver:
         return (tx.payment_method or "credit_card") == "credit_card"
 
     def display_month(self, tx: Transaction) -> str:
+        # 1. The spreadsheet is the official guide: a sheet-originated
+        # row displays in its tab month (the stored statement_month),
+        # on every account type. No bill window, tag or profile ever
+        # moves it. (User correction, 2026-12-30.)
+        if (tx.source or "") in SHEET_SOURCES:
+            return _stored_or_date_ym(tx)
         if self.is_card_charge(tx):
+            # 2. An Open Finance charge that exists in a tab follows
+            # the tab: first via a matching sheet anchor, then via a
+            # stored month that differs from the purchase month (a
+            # sheet calibration — the sync itself only ever stores the
+            # purchase month).
+            counterpart = self._sheet_counterpart_month(tx)
+            if counterpart is not None:
+                return counterpart
+            stored = tx.statement_month
+            if (
+                stored
+                and _YM_RE.match(stored)
+                and tx.transaction_date is not None
+                and stored != tx.transaction_date.strftime("%Y-%m")
+            ):
+                return stored
+            # 3. No sheet counterpart: the invoice rule (PR #40/#39).
             bill_ym = self._bill_month(tx)
             if bill_ym is not None:
                 return bill_ym
-            if (tx.source or "") in SHEET_SOURCES:
-                # Born with the sheet (due) month already stored; never
-                # shift a sheet row a second time.
-                return _stored_or_date_ym(tx)
             profile = self.card_profiles.get(tx.account_id)
             if profile is not None and tx.transaction_date is not None:
                 closing_day, due_day = profile
