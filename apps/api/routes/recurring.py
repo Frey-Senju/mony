@@ -33,7 +33,6 @@ from database.models import (
 from routes.categories import ensure_default_categories
 from routes.transactions import (
     _balance_delta,
-    _month_filter_clause,
     _resolve_category,
     _set_transaction_category,
 )
@@ -246,6 +245,12 @@ async def list_recurring_rules(
     # or sheet mirror) — otherwise consumers that sum "real boletos +
     # not-yet-generated rules" (the home Comprometido card) count the same
     # obligation twice. See _rule_covered_by_real_boleto.
+    # Boletos count in the month they were paid (their own date) — they
+    # never migrate to another month, so match by transaction_date range
+    # rather than statement_month.
+    _b_y, _b_m = int(current_ym[:4]), int(current_ym[5:7])
+    _b_start = date(_b_y, _b_m, 1)
+    _b_end = date(_b_y, _b_m, calendar.monthrange(_b_y, _b_m)[1])
     boleto_txs = (
         db.query(Transaction)
         .filter(
@@ -253,7 +258,8 @@ async def list_recurring_rules(
             Transaction.deleted_at.is_(None),
             Transaction.type == TransactionType.EXPENSE,
             Transaction.payment_method == "boleto",
-            _month_filter_clause(current_ym),
+            Transaction.transaction_date >= _b_start,
+            Transaction.transaction_date <= _b_end,
         )
         .all()
     )

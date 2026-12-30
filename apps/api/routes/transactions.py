@@ -31,6 +31,7 @@ from database.models import (
     UserPlan,
 )
 from utils.auth import get_current_user_from_header
+from utils.display_month import DisplayMonthResolver, month_window
 from utils.uuid_utils import parse_uuid
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -406,6 +407,21 @@ def _month_filter_clause(ym: str):
     )
 
 
+def _month_candidate_clause(ym: str):
+    """Broad SQL pre-filter for display-month matching (utils.display_month).
+
+    The display month is derived in Python — credit-card charges resolve to
+    their invoice DUE month — so SQL can only narrow the candidate set to a
+    window around ``ym``. Callers must still keep only rows whose
+    ``DisplayMonthResolver.display_month(tx) == ym``.
+    """
+    stmt_lo, stmt_hi, date_lo, date_hi = month_window(ym)
+    return or_(
+        and_(Transaction.statement_month >= stmt_lo, Transaction.statement_month <= stmt_hi),
+        and_(Transaction.transaction_date >= date_lo, Transaction.transaction_date <= date_hi),
+    )
+
+
 def _norm_installment_key(text: str) -> str:
     """Normalize merchant/description by stripping accents and installment markers like '(3/10)'."""
     s = re.sub(r"\(\s*\d{1,2}\s*/\s*\d{1,2}\s*\)", "", text or "")
@@ -521,7 +537,7 @@ async def list_transactions(
 
     effective_month = statement_month or month
     if effective_month:
-        query = query.filter(_month_filter_clause(effective_month))
+        query = query.filter(_month_candidate_clause(effective_month))
 
     if start_date:
         query = query.filter(Transaction.transaction_date >= start_date)
@@ -539,6 +555,35 @@ async def list_transactions(
 
     if is_reconciled is not None:
         query = query.filter(Transaction.is_reconciled == is_reconciled)
+
+    if effective_month:
+        # Month membership is the display month (card charges count in
+        # their invoice due month), which SQL cannot derive — filter,
+        # sort and paginate the candidate window in Python.
+        resolver = DisplayMonthResolver.from_db(db, uid)
+        matched = []
+        seen_ids = set()
+        for tx in query.all():
+            if tx.id in seen_ids:
+                continue
+            seen_ids.add(tx.id)
+            if resolver.display_month(tx) == effective_month:
+                matched.append(tx)
+        total = len(matched)
+        descending = order_by.startswith("-")
+        field_name = order_by[1:] if descending else order_by
+
+        def _sort_key(tx: Transaction):
+            value = getattr(tx, field_name, None)
+            return (value is None, value if value is not None else tx.transaction_date)
+
+        matched.sort(key=_sort_key, reverse=descending)
+        return TransactionListResponse(
+            items=[_serialize_transaction(tx) for tx in matched[offset : offset + limit]],
+            total=total,
+            offset=offset,
+            limit=limit,
+        )
 
     total = query.count()
 
@@ -573,15 +618,17 @@ async def get_month_summary(
     target_month = month or date.today().strftime("%Y-%m")
     prev_month = _shift_month(target_month, -1)
 
+    resolver = DisplayMonthResolver.from_db(db, uid)
+
     def _fetch_month_txs(ym: str) -> list[Transaction]:
         q = db.query(Transaction).filter(
             Transaction.user_id == uid,
             Transaction.deleted_at.is_(None),
-            _month_filter_clause(ym),
+            _month_candidate_clause(ym),
         )
         if account_id:
             q = q.filter(Transaction.account_id == parse_uuid(account_id, "account_id"))
-        return q.all()
+        return [tx for tx in q.all() if resolver.display_month(tx) == ym]
 
     cur_txs = _fetch_month_txs(target_month)
     prev_txs = _fetch_month_txs(prev_month)
@@ -665,9 +712,10 @@ async def get_installments_projection(
     # amount is NOT part of the purchase identity (see _stitch_installment_chains):
     # keying by amount split a single consórcio whose installment is readjusted
     # over time into 11 chains of 77, projecting ~11x the real commitment.
+    resolver = DisplayMonthResolver.from_db(db, uid)
     groups: dict[tuple[str, int], list[tuple[str, Transaction]]] = {}
     for tx in txs:
-        ym = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+        ym = resolver.display_month(tx)
         base_label = tx.merchant_name or tx.description
         key = (_norm_installment_key(base_label), int(tx.installment_total or 1))
         groups.setdefault(key, []).append((ym, tx))

@@ -44,7 +44,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from pydantic import BaseModel, Field
 from sqlalchemy import func, inspect as sa_inspect, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from database.base import get_db
 from database.models import (
@@ -85,6 +85,7 @@ from services.pluggy_client import (
     normalize_pluggy_balance,
 )
 from utils.auth import verify_token
+from utils.display_month import DisplayMonthResolver
 from utils.uuid_utils import parse_uuid
 
 logger = logging.getLogger(__name__)
@@ -463,7 +464,6 @@ async def agent_digest(
     uid = actor.user_id
     today = date.today()
     horizon = today + timedelta(days=7)
-    month_start = date(today.year, today.month, 1)
 
     # --- Due in the next 7 days: recurring rules, debts, card due days ---
     due: list[dict[str, Any]] = []
@@ -527,24 +527,28 @@ async def agent_digest(
     due.sort(key=lambda item: item["due_date"])
 
     # --- Budgets/limits: current-month spent per category vs limit ---
-    spent_rows = (
-        db.query(Category.name, func.coalesce(func.sum(Transaction.amount), 0))
-        .join(TransactionCategory, TransactionCategory.category_id == Category.id)
-        .join(Transaction, Transaction.id == TransactionCategory.transaction_id)
+    # Bucketed by DISPLAY month (utils.display_month): card charges count
+    # in their invoice due month; everything else in its own month.
+    resolver = DisplayMonthResolver.from_db(db, uid)
+    current_ym = today.strftime("%Y-%m")
+    spent_by_category: dict[str, Decimal] = {}
+    expense_txs = (
+        db.query(Transaction)
+        .options(joinedload(Transaction.categories).joinedload(TransactionCategory.category))
         .filter(
             Transaction.user_id == uid,
             Transaction.type == TransactionType.EXPENSE,
-            (Transaction.statement_month == today.strftime("%Y-%m"))
-            | (
-                (Transaction.statement_month.is_(None))
-                & (Transaction.transaction_date >= month_start)
-            ),
             Transaction.deleted_at.is_(None),
         )
-        .group_by(Category.name)
         .all()
     )
-    spent_by_category = {str(name).lower(): Decimal(str(total or 0)) for name, total in spent_rows}
+    for tx in expense_txs:
+        if resolver.display_month(tx) != current_ym:
+            continue
+        for link in tx.categories or []:
+            if link.category is not None and link.category.name:
+                key = str(link.category.name).lower()
+                spent_by_category[key] = spent_by_category.get(key, Decimal("0")) + Decimal(str(tx.amount or 0))
     budgets: list[dict[str, Any]] = []
     for budget in (
         db.query(Budget).filter(Budget.user_id == uid, Budget.is_active.is_(True)).all()
@@ -1361,6 +1365,7 @@ async def agent_open_finance_accounts(
         .order_by(Account.created_at.asc())
         .all()
     )
+    resolver = DisplayMonthResolver.from_db(db, uid)
 
     out: list[dict[str, Any]] = []
     stored_total = Decimal("0")
@@ -1415,26 +1420,27 @@ async def agent_open_finance_accounts(
             .group_by(Transaction.type)
             .all()
         )
-        month_rows = (
-            db.query(
-                Transaction.statement_month,
-                Transaction.type,
-                func.count(Transaction.id),
-                func.coalesce(func.sum(Transaction.amount), 0),
-            )
+        # Monthly buckets use the DISPLAY month (utils.display_month):
+        # card charges count in their invoice due month; Pix, boleto,
+        # transfers, debit and income count in their own month. There is
+        # no longer a "sem_mes" bucket — every transaction has a month.
+        acct_txs = (
+            db.query(Transaction)
             .filter(
                 Transaction.user_id == uid,
                 Transaction.account_id == acct.id,
                 Transaction.deleted_at.is_(None),
             )
-            .group_by(Transaction.statement_month, Transaction.type)
             .all()
         )
         by_month: dict[str, dict[str, Any]] = {}
-        for stmt_month, t, c, s in month_rows:
-            key = stmt_month or "sem_mes"
+        for tx in acct_txs:
+            key = resolver.display_month(tx)
             bucket = by_month.setdefault(key, {})
-            bucket[t.value if hasattr(t, "value") else str(t)] = {"count": int(c), "total": _money(s)}
+            tname = tx.type.value if hasattr(tx.type, "value") else str(tx.type)
+            cell = bucket.setdefault(tname, {"count": 0, "total": 0.0})
+            cell["count"] += 1
+            cell["total"] = round(cell["total"] + float(tx.amount or 0), 2)
         entry["transactions_by_month"] = by_month
         entry["transactions"] = {
             (t.value if hasattr(t, "value") else str(t)): {"count": int(c), "total": _money(s)}
@@ -1792,23 +1798,20 @@ async def agent_state(
         if link.category_id in cat_map:
             tx_categories[link.transaction_id].append(cat_map[link.category_id])
 
-    month_txs = (
+    # Month membership and monthly totals use the DISPLAY month
+    # (utils.display_month): card charges count in their invoice due
+    # month; everything else counts in its own month.
+    resolver = DisplayMonthResolver.from_db(db, uid)
+    all_txs = (
         db.query(Transaction)
-        .filter(
-            Transaction.user_id == uid,
-            Transaction.deleted_at.is_(None),
-            (Transaction.statement_month == target_month)
-            | (
-                (Transaction.transaction_date >= date(int(target_month[:4]), int(target_month[5:7]), 1))
-                & (Transaction.transaction_date < date(int(target_month[:4]) + (int(target_month[5:7]) == 12), int(target_month[5:7]) % 12 + 1, 1))
-            ),
-        )
+        .filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None))
         .order_by(Transaction.transaction_date.asc(), Transaction.created_at.asc())
         .all()
     )
+    month_txs = [tx for tx in all_txs if resolver.display_month(tx) == target_month]
     monthly_totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    for tx in db.query(Transaction).filter(Transaction.user_id == uid, Transaction.deleted_at.is_(None)).all():
-        key = tx.statement_month or tx.transaction_date.strftime("%Y-%m")
+    for tx in all_txs:
+        key = resolver.display_month(tx)
         monthly_totals[key][tx.type.value if hasattr(tx.type, "value") else str(tx.type)] += float(tx.amount or 0)
 
     return {
