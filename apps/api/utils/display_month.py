@@ -28,7 +28,11 @@ reports":
     real invoice. Real closings move month to month (Bradesco Visa
     closed on the 27th in one cycle, the 29th in the next), so a fixed
     closing-day profile misplaces boundary purchases; the bank's own
-    bill assignment does not.
+    bill assignment does not. The CURRENT (still open) bill is not
+    listed by the provider yet and its purchases carry no tag, so the
+    resolver infers its window: it starts the day after the latest
+    known bill window ends, is due one month after that bill, and is
+    capped at 35 days (see ``_append_open_bill_window``).
   - Sheet-originated rows (``sheet_mirror`` / ``spreadsheet``) outside
     every known bill window keep their stored ``statement_month``: the
     mirror already writes the sheet month, which IS the due month.
@@ -54,7 +58,7 @@ from __future__ import annotations
 import calendar
 import logging
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Optional
 from uuid import UUID
 
@@ -156,6 +160,33 @@ def _stored_or_date_ym(tx: Transaction) -> str:
     if stmt and _YM_RE.match(stmt):
         return stmt
     return tx.transaction_date.strftime("%Y-%m")
+
+
+_OPEN_BILL_MAX_DAYS = 35
+
+
+def _append_open_bill_window(windows: list[tuple[date, date, str]]) -> None:
+    """Append the CURRENT (still open) bill's window, inferred.
+
+    The provider lists only ISSUED bills in ``GET /bills`` and tags only
+    their purchases, so the bill currently accruing purchases is
+    invisible until it closes — its purchases would fall back to the
+    fixed-day profile and land in the wrong month (the exact failure
+    PR #40 set out to fix). Card bills are monthly and contiguous: the
+    open bill starts the day after the latest known window ends and is
+    due one month after the latest known bill. The inferred window is
+    capped at 35 days — real cycles run 28–32 days, so the cap covers
+    closing-day drift without swallowing the following cycle; anything
+    later falls back to the PR #39 rules. As soon as the provider lists
+    the real bill, its real window takes over and the inference moves
+    to the next cycle.
+    """
+    if not windows:
+        return
+    _lo, hi, ym = windows[-1]
+    windows.append(
+        (hi + timedelta(days=1), hi + timedelta(days=_OPEN_BILL_MAX_DAYS), shift_ym(ym, 1))
+    )
 
 
 class DisplayMonthResolver:
@@ -300,6 +331,7 @@ class DisplayMonthResolver:
             bill_windows.setdefault(account_id, []).append((lo, hi, due_ym))
         for account_id in bill_windows:
             bill_windows[account_id].sort(key=lambda w: w[1])
+            _append_open_bill_window(bill_windows[account_id])
         return bill_due_months, bill_windows
 
     def _bill_month(self, tx: Transaction) -> Optional[str]:
