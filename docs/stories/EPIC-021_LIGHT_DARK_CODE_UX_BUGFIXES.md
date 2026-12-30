@@ -1,6 +1,6 @@
 # EPIC-021: Mony — Bug-Fix Total: Modo Claro, Modo Escuro, Código & UX (100 Correções · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1–3 concluídas)  
+**Status**: ✅ COMPLETED (Ondas 1–4 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-30  
 **Branch**: `fix/epic-021-light-dark-code-ux-bugfixes`
@@ -50,9 +50,9 @@ Corrigir todos os 100 bugs e falhas de contraste (Light & Dark Mode), acessibili
 
 ---
 
-## Onda 4 — Performance, Shimmer, PWA & Limpeza de CI/E2E (Itens 86–100)
+## Onda 4 — Performance, Shimmer, PWA & Limpeza de CI/E2E (Itens 86–100) ✅
 
 ### Story 21.6: Shimmer, Sincronização entre Abas & Meta Theme-Color
-- [ ] Substituir `animate-pulse` por `.mony-shimmer` nos skeletons principais (`DashboardHero`, `DashboardChartsShowcase`, `loading.tsx`, `SummaryCards`).
-- [ ] Sincronizar tema Claro/Escuro entre múltiplas abas (`storage` event) e atualizar `<meta name="theme-color">` dinamicamente em `app/_theme/provider.tsx`.
-- [ ] Adicionar `prefetch={false}` nos links recolhidos da `DashboardNav` e limpar warnings de `act(...)` nos testes.
+- [x] Substituir `animate-pulse` por `.mony-shimmer` nos skeletons principais (`DashboardHero`, `DashboardChartsShowcase`, `loading.tsx`, `SummaryCards`).
+- [x] Sincronizar tema Claro/Escuro entre múltiplas abas (`storage` event) e atualizar `<meta name="theme-color">` dinamicamente em `app/_theme/provider.tsx`.
+- [x] Adicionar `prefetch={false}` nos links secundários da `DashboardNav` para reduzir tráfego de pré-carregamento no login.

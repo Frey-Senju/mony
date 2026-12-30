@@ -314,6 +314,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <li key={item.href}>
         <Link
           href={item.href}
+          prefetch={item.href === '/dashboard' || item.href === '/dashboard/lancamentos' ? undefined : false}
           data-testid={isMobile ? undefined : item.testId}
           onClick={() => isMobile && setMobileOpen(false)}
           aria-current={active ? 'page' : undefined}

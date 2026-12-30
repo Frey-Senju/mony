@@ -264,10 +264,10 @@ export function DashboardChartsShowcase({
   if (loading) {
     return (
       <div className="space-y-6" aria-busy="true">
-        <div className="glass-card h-44 animate-pulse" />
+        <div className="glass-card h-44 mony-shimmer" />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="glass-card h-80 animate-pulse" />
-          <div className="glass-card h-80 animate-pulse" />
+          <div className="glass-card h-80 mony-shimmer" />
+          <div className="glass-card h-80 mony-shimmer" />
         </div>
       </div>
     )

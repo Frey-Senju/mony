@@ -79,8 +79,8 @@ export function DashboardHero({
         aria-label="Carregando resumo principal"
         className="grid grid-cols-1 lg:grid-cols-2 gap-6"
       >
-        <div className="glass-panel h-[330px] animate-pulse" />
-        <div className="glass-panel h-[330px] animate-pulse" />
+        <div className="glass-panel h-[330px] mony-shimmer" />
+        <div className="glass-panel h-[330px] mony-shimmer" />
       </section>
     )
   }

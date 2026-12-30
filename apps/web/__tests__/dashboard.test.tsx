@@ -85,7 +85,7 @@ describe('Dashboard Components', () => {
         />
       )
 
-      const skeletons = container.querySelectorAll('.animate-pulse')
+      const skeletons = container.querySelectorAll('.mony-shimmer')
       expect(skeletons.length).toBeGreaterThan(0)
     })
 
@@ -292,7 +292,7 @@ describe('Dashboard Components', () => {
         <Charts transactions={[]} loading={true} />
       )
 
-      const skeletons = container.querySelectorAll('.animate-pulse')
+      const skeletons = container.querySelectorAll('.mony-shimmer')
       expect(skeletons.length).toBeGreaterThan(0)
     })
   })

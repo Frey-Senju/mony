@@ -88,6 +88,14 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage quota or private-mode failures.
     }
+    const themeColor = resolvedTheme === "dark" ? "#0b1120" : "#eef4fc";
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.content = themeColor;
   }, [hydrated, settings, resolvedTheme]);
 
   const updateSettings = useCallback((patch: Partial<AppearanceSettings>) => {
