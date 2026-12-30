@@ -101,7 +101,7 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
         </div>
       </div>
 
-      <div className="w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden">
+      <div className="relative w-full bg-slate-200/75 dark:bg-white/10 rounded-full h-2.5 mb-3 overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-500 ease-out ${
             isAchieved
@@ -110,6 +110,15 @@ export function GoalCard({ goal, onEdit, onDeposit, onDelete }: GoalCardProps) {
           }`}
           style={{ width: `${pct}%` }}
         />
+        {/* EPIC-020 Wave 3: Subtle milestone checkpoints (25 / 50 / 75%) */}
+        {[25, 50, 75].map((mark) => (
+          <span
+            key={mark}
+            aria-hidden="true"
+            className="absolute top-0 bottom-0 w-px bg-white/60 dark:bg-slate-900/50 pointer-events-none"
+            style={{ left: `${mark}%` }}
+          />
+        ))}
       </div>
 
       <div className="flex justify-between items-baseline text-sm gap-2">

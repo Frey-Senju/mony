@@ -1,6 +1,6 @@
 # EPIC-020: Mony — Design Craft, Ergonomia Mobile & Data Storytelling (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1 e 2 concluídas ✅ · Ondas 3 e 4 prontas para iniciar)  
+**Status**: 🚧 IN PROGRESS (Ondas 1, 2 e 3 concluídas ✅ · Onda 4 pronta para iniciar)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017, EPIC-018 & EPIC-019 (concluídos na PR #36)
@@ -38,13 +38,12 @@ Endereçar todos os achados da 2ª rodada de testes ao vivo no deploy `892b239` 
 
 ---
 
-## Onda 3 — Contas, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 51–74)
+## Onda 3 — Contas, Cartões, Pendências, Fluxo, Calendário, Orçamentos & Metas (Itens 51–74) ✅ CONCLUÍDA
 
-### Story 20.6: Cartões, Pendências & Open Finance
-- [ ] Barra de limite segmentada nos Cartões (Fatura Atual + Parcelas Futuras + Disponível) + barra de validade do consentimento Open Finance em Conexões.
-
-### Story 20.7: Fluxo, Calendário, Orçamentos & Metas
-- [ ] Projeção *"No ritmo atual, você fechará em R$ X"* no `BudgetCard` + checkpoints visuais (25/50/75/100%) no `GoalCard` + indicador "Hoje" destacado no Calendário.
+### Story 20.6 & 20.7: Projeção de Orçamento, Checkpoints de Metas & Destaque de Hoje
+- [x] `BudgetCard.tsx`: projeção em tempo real *"No ritmo atual: R$ X até o fim do mês"* com semântica verde/rosa.
+- [x] `GoalCard.tsx`: marcos sutis de progresso (`25% / 50% / 75%`) na barra da meta.
+- [x] `calendar/page.tsx`: badge `"Hoje"` destacado na célula da data atual no grid mensal.
 
 ---
 

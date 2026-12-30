@@ -373,8 +373,15 @@ function CalendarContent() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
-                        {d.day}
+                      <span className="inline-flex items-center gap-1">
+                        <span className={`text-xs font-bold ${d.is_today ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                          {d.day}
+                        </span>
+                        {d.is_today && (
+                          <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                            Hoje
+                          </span>
+                        )}
                       </span>
                       {d.events.length > 0 && (
                         <span className="inline-flex items-center gap-0.5" aria-hidden="true">

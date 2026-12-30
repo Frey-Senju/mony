@@ -60,7 +60,9 @@ export function BudgetCard({
   const dailySafe = remaining > 0 ? remaining / daysLeft : 0
   const now = new Date()
   const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  const monthElapsedPct = Math.min(100, Math.max(4, Math.round((now.getDate() / totalDaysInMonth) * 100)))
+  const elapsedDays = Math.max(1, now.getDate())
+  const monthElapsedPct = Math.min(100, Math.max(4, Math.round((elapsedDays / totalDaysInMonth) * 100)))
+  const projectedMonthEnd = spent > 0 ? (spent / elapsedDays) * totalDaysInMonth : 0
   const ringColor =
     budget.alert_level === 'exceeded'
       ? '#F43F5E'
@@ -163,21 +165,36 @@ export function BudgetCard({
         </span>
       </div>
 
-      {/* Daily safe allowance indicator */}
-      <div className="mt-2.5 pt-2.5 border-t border-white/40 dark:border-white/10 flex items-center justify-between text-[11px]">
-        {remaining >= 0 ? (
-          <>
-            <span className="text-slate-500 dark:text-slate-400">
-              Restam <strong className="text-slate-700 dark:text-slate-200 money-value">{formatBRL(remaining)}</strong> ({daysLeft}d no mês)
+      {/* Daily safe allowance & end-of-month pace projection */}
+      <div className="mt-2.5 pt-2.5 border-t border-white/40 dark:border-white/10 space-y-1 text-[11px]">
+        <div className="flex items-center justify-between gap-2">
+          {remaining >= 0 ? (
+            <>
+              <span className="text-slate-500 dark:text-slate-400">
+                Restam <strong className="text-slate-700 dark:text-slate-200 money-value">{formatBRL(remaining)}</strong> ({daysLeft}d no mês)
+              </span>
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums money-value">
+                {formatBRL(dailySafe)}/dia
+              </span>
+            </>
+          ) : (
+            <span className="text-rose-600 dark:text-rose-400 font-semibold money-value">
+              Excedido em {formatBRL(Math.abs(remaining))} neste mês
             </span>
-            <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums money-value">
-              {formatBRL(dailySafe)}/dia
-            </span>
-          </>
-        ) : (
-          <span className="text-rose-600 dark:text-rose-400 font-semibold money-value">
-            Excedido em {formatBRL(Math.abs(remaining))} neste mês
-          </span>
+          )}
+        </div>
+        {projectedMonthEnd > 0 && (
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+            No ritmo atual:{' '}
+            <strong
+              className={`tabular-nums money-value ${
+                projectedMonthEnd > limit ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {formatBRL(projectedMonthEnd)}
+            </strong>{' '}
+            até o fim do mês
+          </p>
         )}
       </div>
     </div>
