@@ -53,7 +53,8 @@ Para ativar o **deploy automático a cada `git push` na `main`**, copie o workfl
 ---
 
 ## Passo 4 — Verificação & Cutover Zero-Downtime (Onda 4)
-1. Verifique `GET https://<mony-api-url>/health/diagnostics` (Pluggy, Gemini, Resend, VAPID, Cron, Sentry).
-2. Teste o app completo em `https://<mony-web-url>` (login, Open Finance, dashboard, gráficos, IA, SINACOR, Light/Dark).
-3. Atualize o webhook da Pluggy e `FRONTEND_URL` / `BACKEND_URL` / `CORS_ORIGINS`.
-4. Pause o Vercel Cron em `apps/api/vercel.json` somente após confirmar o primeiro disparo bem-sucedido do `mony-cron-daily` no Cloud Scheduler.
+1. Execute o verificador automatizado de paridade e latência:
+   ```powershell
+   .\infra\cloud-run\verify-parity.ps1 -ApiUrl "https://<mony-api-url>" -WebUrl "https://<mony-web-url>"
+   ```
+2. Siga o runbook completo em `infra/cloud-run/CUTOVER_CHECKLIST.md` (domínio/Cloudflare CDN grátis, webhook Pluggy, Budget Alert US\$ 1, pausa do Vercel Cron e janela de standby de 48h).

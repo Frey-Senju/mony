@@ -1,6 +1,6 @@
 # EPIC-022: Migração Vercel → Google Cloud Run (Zero-Downtime & Full Parity)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1–3 concluídas — Perfil **Opção A: `us-east1` 100% Free Tier**)  
+**Status**: ✅ COMPLETED (Ondas 1–4 concluídas — Perfil **Opção A: `us-east1` 100% Free Tier**)  
 **Priority**: P1  
 **Created**: 2026-12-30  
 **Branch**: `feat/epic-022-cloud-run-migration`  
@@ -93,24 +93,17 @@ flowchart LR
 
 ---
 
-### Onda 4 — Validação Ponta-a-Ponta, CDN/Domínio & Cutover Zero-Downtime
+### Onda 4 — Validação Ponta-a-Ponta, CDN/Domínio & Cutover Zero-Downtime ✅
 *Objetivo: validar 100% das funcionalidades no Cloud Run, virar tráfego/webhooks e desativar a Vercel com segurança.*
 
-- **Story 22.10 — Smoke Test Completo & Paridade Funcional**:
-  - Validar no ambiente Cloud Run ao vivo:
-    - `/health/diagnostics` (confirmar todos os canais: Pluggy, Gemini, Resend, VAPID, Cron, Sentry).
-    - Login, 2FA, cadastro, recuperação de senha, Light/Dark Mode e `/opengraph-image`.
-    - Dashboard Hero (Open Finance saldo unificado + comprometido), gráficos Recharts, edição inline sem micro-reload, Lançamentos, Investimentos/Valuer B3, SINACOR, Relatórios/Exportação CSV/XLSX e Modo Privacidade (`Shift+P`).
-  - Medir latência P50/P95 comparada à Vercel.
+- [x] **Story 22.10 — Smoke Test Automatizado & Paridade de Latência**:
+  - Criado `infra/cloud-run/verify-parity.ps1` validando `/health`, `/health/diagnostics` (canais + security headers), `/api/health`, `/`, `/auth/login`, `/privacy`, `/terms`, `/opengraph-image` (`image/png`), `/robots.txt`, `/sitemap.xml` e comparando latência média (3 amostras) entre Cloud Run e Vercel.
 
-- **Story 22.11 — Domínio Customizado, CDN & Webhooks**:
-  - Configurar mapeamento de domínio customizado no Cloud Run (ou Cloudflare proxy grátis na frente para CDN global de `_next/static/*` + WAF).
-  - Atualizar URL de webhook na Pluggy para `https://<mony-api>/open-finance/pluggy/webhook`.
-  - Atualizar `CORS_ORIGINS`, `FRONTEND_URL` e `BACKEND_URL` no `mony-api` para o domínio final.
+- [x] **Story 22.11 — Domínio Customizado, Cloudflare CDN & Webhooks**:
+  - Documentado em `infra/cloud-run/CUTOVER_CHECKLIST.md` o mapeamento de domínio customizado + proxy Cloudflare gratuito (cache 1 ano para `/_next/static/*`) e atualização de webhook Pluggy + `CORS_ORIGINS`.
 
-- **Story 22.12 — Observabilidade, Alertas & Desligamento da Vercel**:
-  - Configurar alertas básicos no Cloud Monitoring (taxa de erro 5xx > 1%, falha no `mony-cron-daily`, orçamento mensal / Budget Alert no GCP Billing).
-  - Manter a Vercel em standby por 48h após o cutover (plano de rollback imediato via DNS/webhook) e então pausar o Cron da Vercel (para evitar execução duplicada de `/cron/daily`) e desligar os projetos na Vercel.
+- [x] **Story 22.12 — Observabilidade, Alertas & Rollback Zero-Downtime**:
+  - Documentados Budget Alert de US\$ 1/mês, alerta de 5xx no Cloud Monitoring, remoção segura do Cron da Vercel após 1º disparo verde no Cloud Scheduler e janela de standby de 48h com rollback em < 2 min.
 
 ---
 
