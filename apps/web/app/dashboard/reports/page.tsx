@@ -12,6 +12,7 @@ import { shiftMonth, useReports } from '@/hooks/useReports'
 import { useCategories } from '@/hooks/useCategories'
 import { useAuth } from '@/stores/auth/useAuth'
 import { exportReportToCSV } from '@/utils/export'
+import { localDateISO } from '@/utils/date'
 
 /**
  * /dashboard/reports — monthly financial reports.
@@ -59,9 +60,22 @@ function ReportsContent() {
   const [year, setYear] = useState<number>(now.getFullYear())
   const [month, setMonth] = useState<number>(now.getMonth() + 1)
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const yParam = Number(params.get('year'))
+    const mParam = Number(params.get('month'))
+    if (Number.isInteger(yParam) && yParam >= 2000 && yParam <= 2100) {
+      setYear(yParam)
+    }
+    if (Number.isInteger(mParam) && mParam >= 1 && mParam <= 12) {
+      setMonth(mParam)
+    }
+  }, [])
+
   // Date range mode
   const [mode, setMode] = useState<'month' | 'range'>('month')
-  const todayISO = now.toISOString().slice(0, 10)
+  const todayISO = localDateISO(now)
   const [startDate, setStartDate] = useState<string>(todayISO.slice(0, 8) + '01')
   const [endDate, setEndDate] = useState<string>(todayISO)
   const [pendingStart, setPendingStart] = useState<string>(startDate)

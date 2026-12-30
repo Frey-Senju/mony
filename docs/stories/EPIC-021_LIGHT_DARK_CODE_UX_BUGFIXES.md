@@ -1,6 +1,6 @@
 # EPIC-021: Mony — Bug-Fix Total: Modo Claro, Modo Escuro, Código & UX (100 Correções · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1–2 concluídas)  
+**Status**: 🚧 IN PROGRESS (Ondas 1–3 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-30  
 **Branch**: `fix/epic-021-light-dark-code-ux-bugfixes`
@@ -39,14 +39,14 @@ Corrigir todos os 100 bugs e falhas de contraste (Light & Dark Mode), acessibili
 
 ---
 
-## Onda 3 — Race Conditions, Fuso Horário, Debounce & Fluxos por Página (Itens 61–85)
+## Onda 3 — Race Conditions, Fuso Horário, Debounce & Fluxos por Página (Itens 61–85) ✅
 
 ### Story 21.5: Estabilidade de Rede, Datas Locais & Mobile Overlap
-- [ ] Corrigir bug de data UTC (`toISOString().slice(0, 10)`) após 21h no Brasil em `calendar/page.tsx` e `cashflow/page.tsx`.
-- [ ] Adicionar debounce (200ms) no slider `extraMonthly` de `debts/page.tsx`.
-- [ ] Corrigir z-index/posição de `BulkActions.tsx` no mobile (`bottom-20 lg:bottom-4 z-50`) para nunca cobrir a barra inferior mobile.
-- [ ] Passar e ler `?year=YYYY&month=MM` ao clicar nos mini-cards do Relatório Anual para abrir o mês exato em `reports/page.tsx`.
-- [ ] Resetar `bankFilter` automaticamente em `OpenFinanceApprovalAndClean.tsx` quando o banco filtrado zerar.
+- [x] Corrigir bug de data UTC (`toISOString().slice(0, 10)`) após 21h no Brasil via helper `utils/date.ts` (`localDateISO`) em `TransferAndReconcileModals`, `DailyCashflowForecastPanel`, `CommandPalette`, `Next7DaysWidget` e `reports/page.tsx`.
+- [x] Adicionar debounce (200ms) no slider `extraMonthly` de `debts/page.tsx`.
+- [x] Corrigir z-index/posição de `BulkActions.tsx` no mobile (`bottom-20 lg:bottom-4 z-50`) para nunca cobrir a barra inferior mobile.
+- [x] Passar e ler `?year=YYYY&month=MM` ao clicar nos mini-cards do Relatório Anual para abrir o mês exato em `reports/page.tsx`.
+- [x] Resetar `bankFilter` automaticamente em `OpenFinanceApprovalAndClean.tsx` quando o banco filtrado zerar.
 
 ---
 

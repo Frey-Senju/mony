@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowLeftRight, Scale, X, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react'
 import { dispatchToast } from '@/components/ui/ToastProvider'
+import { localDateISO } from '@/utils/date'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -37,7 +38,7 @@ export function AccountTransferModal({
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
   const [amount, setAmount] = useState('')
-  const [transferDate, setTransferDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [transferDate, setTransferDate] = useState(() => localDateISO())
   const [description, setDescription] = useState('')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -50,7 +51,7 @@ export function AccountTransferModal({
     setToId(second)
     setAmount('')
     setDescription('')
-    setTransferDate(new Date().toISOString().slice(0, 10))
+    setTransferDate(localDateISO())
     setErr(null)
   }, [open, initialFromId, accounts])
 

@@ -189,7 +189,10 @@ function DebtsContent() {
   }, [token, debts.length, extraMonthly])
 
   useEffect(() => {
-    runStrategy()
+    const timer = window.setTimeout(() => {
+      runStrategy()
+    }, 200)
+    return () => window.clearTimeout(timer)
   }, [runStrategy])
 
   const runAmort = async (e?: React.FormEvent) => {

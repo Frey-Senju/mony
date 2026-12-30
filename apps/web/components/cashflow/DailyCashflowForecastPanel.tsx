@@ -20,6 +20,7 @@ import {
   CalendarClock,
   RotateCcw,
 } from 'lucide-react'
+import { localDateISO } from '@/utils/date'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -82,7 +83,7 @@ export function DailyCashflowForecastPanel({ token }: { token?: string }) {
   const [simDate, setSimDate] = useState(() => {
     const d = new Date()
     d.setDate(d.getDate() + 10)
-    return d.toISOString().slice(0, 10)
+    return localDateISO(d)
   })
   const [simLabel, setSimLabel] = useState('')
 

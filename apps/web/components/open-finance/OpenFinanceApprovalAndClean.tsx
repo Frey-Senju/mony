@@ -111,6 +111,12 @@ export function OpenFinanceApprovalAndClean({
     return () => window.removeEventListener('mony:transactions-updated', onUpd)
   }, [loadAll])
 
+  useEffect(() => {
+    if (bankFilter !== 'all' && !items.some((i) => i.account_name === bankFilter)) {
+      setBankFilter('all')
+    }
+  }, [items, bankFilter])
+
   const toggleAll = () => {
     if (selected.size === items.length) {
       setSelected(new Set())

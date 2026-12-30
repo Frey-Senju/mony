@@ -428,7 +428,7 @@ function AnnualContent() {
               return (
                 <Link
                   key={m.ym}
-                  href="/dashboard/reports"
+                  href={`/dashboard/reports?year=${year}&month=${m.month}`}
                   title={`${m.fullLabel}/${year} · Taxa de economia: ${m.savingsPct}% · Saldo: ${fmtBRL(m.net)}`}
                   className={`rounded-xl px-2 py-1.5 border text-center text-[10px] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
                     !hasData
