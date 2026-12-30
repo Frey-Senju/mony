@@ -289,6 +289,59 @@ async def fetch_pluggy_transactions(
     return all_txs
 
 
+async def fetch_pluggy_bills(account_id: str) -> list[dict[str, Any]]:
+    """List credit-card bills (faturas) for a Pluggy account (GET /bills).
+
+    Each bill carries the provider's bill ``id`` — the same id that
+    transactions reference through ``creditCardMetadata.billId`` — plus
+    ``dueDate`` and ``totalAmount``. Pluggy returns closed bills; the
+    currently open bill may be absent until it closes, which is fine:
+    the resolver only trusts bills the bank has actually issued.
+    """
+    if not is_pluggy_configured() or account_id.startswith("sandbox-"):
+        if not account_id.endswith("-cc"):
+            return []
+        today = date.today()
+        this_ym = today.strftime("%Y-%m")
+        prev = today.replace(day=1) - timedelta(days=1)
+        prev_ym = prev.strftime("%Y-%m")
+        # Sandbox transactions tag billId with the "YYYY-MM" they belong
+        # to; mirror that here so the sandbox lifecycle stays coherent.
+        return [
+            {
+                "id": prev_ym,
+                "dueDate": f"{this_ym}-10",
+                "totalAmount": 1285.40,
+                "minimumPaymentAmount": 192.81,
+            },
+            {
+                "id": this_ym,
+                "dueDate": f"{(today.replace(day=28) + timedelta(days=10)).strftime('%Y-%m')}-10",
+                "totalAmount": 224.40,
+                "minimumPaymentAmount": 33.66,
+            },
+        ]
+
+    api_key = await get_pluggy_api_key()
+    results: list[dict[str, Any]] = []
+    page = 1
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        while True:
+            resp = await client.get(
+                f"{PLUGGY_BASE_URL}/bills",
+                params={"accountId": account_id, "page": page, "pageSize": 100},
+                headers={"X-API-KEY": api_key},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            results.extend(payload.get("results", []))
+            total_pages = int(payload.get("totalPages") or 1)
+            if page >= total_pages:
+                break
+            page += 1
+    return results
+
+
 async def fetch_pluggy_investments(item_id: str) -> list[dict[str, Any]]:
     """Fetch investment positions (B3 stocks, FIIs, ETFs, Fixed Income) from Pluggy."""
     if not is_pluggy_configured() or item_id.startswith("sandbox-"):

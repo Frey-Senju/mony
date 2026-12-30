@@ -61,6 +61,7 @@ from database.models import (
     Debt,
     Goal,
     InvestmentAsset,
+    OFCardBill,
     OFConsent,
     OFInstitution,
     OFLinkedAccount,
@@ -2607,6 +2608,92 @@ async def agent_open_finance_sync(
     db.add(job)
     _audit(db, actor, entity_type="open_finance", entity_id=None,
            action="open_finance_agent_sync", new_values=report)
+    db.commit()
+    return report
+
+
+# ---------------------------------------------------------------------------
+# POST /agent/v1/open-finance/backfill-bills — re-fetch card transactions
+# over a long window so stored pendings/transactions gain their provider
+# billId, and sync the bills (GET /bills) + purchase windows the
+# display-month resolver trusts. Idempotent by construction (dedup,
+# upserts and metadata enrichment only); nothing is posted or paid.
+# ---------------------------------------------------------------------------
+
+
+class OpenFinanceBackfillBillsRequest(BaseModel):
+    from_date: Optional[date] = None
+
+
+@router.post("/open-finance/backfill-bills")
+async def agent_open_finance_backfill_bills(
+    payload: OpenFinanceBackfillBillsRequest,
+    actor: AgentActor = Depends(get_agent_actor),
+    db: Session = Depends(get_db),
+):
+    _require_mirror_scope(actor)
+    ensure_agent_schema(db)
+    if not is_pluggy_configured():
+        raise HTTPException(status_code=503, detail="Pluggy não configurado no servidor.")
+    from routes.open_finance_pluggy import _ensure_mony_account, _record_sync_error, _sync_pluggy_account_txs
+
+    uid = actor.user_id
+    start = payload.from_date or date(2026, 10, 1)
+    linked_rows = (
+        db.query(OFLinkedAccount)
+        .filter(OFLinkedAccount.user_id == uid, OFLinkedAccount.provider == "pluggy",
+                OFLinkedAccount.is_active.is_(True),
+                OFLinkedAccount.account_type == AccountType.CREDIT_CARD.value)
+        .all()
+    )
+    report: dict[str, Any] = {
+        "from_date": start.isoformat(),
+        "accounts_found": len(linked_rows),
+        "accounts": [],
+        "errors": [],
+    }
+    for linked in linked_rows:
+        mony_acct = _ensure_mony_account(db, linked)
+        try:
+            stats = await _sync_pluggy_account_txs(
+                db, uid=uid, linked=linked, mony_account=mony_acct,
+                pluggy_account_id=linked.external_account_id,
+                is_credit_card=True,
+                from_date=start,
+            )
+            db.commit()
+            bills = (
+                db.query(OFCardBill)
+                .filter(OFCardBill.linked_account_id == linked.id)
+                .order_by(OFCardBill.due_date.asc())
+                .all()
+            )
+            report["accounts"].append({
+                "account_name": mony_acct.name,
+                "inserted": stats["inserted"],
+                "skipped_dedup": stats["skipped_dedup"],
+                "reconciled": stats["reconciled"],
+                "bills_synced": stats.get("bills_synced", 0),
+                "bill_ids_enriched": stats.get("bill_ids_enriched", 0),
+                "bills": [
+                    {
+                        "external_bill_id": b.external_bill_id,
+                        "due_date": b.due_date.isoformat() if b.due_date else None,
+                        "total_amount": _money(b.total_amount) if b.total_amount is not None else None,
+                        "window_start": b.window_start.isoformat() if b.window_start else None,
+                        "window_end": b.window_end.isoformat() if b.window_end else None,
+                    }
+                    for b in bills
+                ],
+            })
+        except Exception as exc:  # noqa: BLE001
+            _record_sync_error(db, linked.id, exc)
+            report["errors"].append(f"linked:{linked.id}:{type(exc).__name__}: {str(exc)[:300]}")
+    _audit(db, actor, entity_type="open_finance", entity_id=None,
+           action="open_finance_backfill_bills",
+           new_values={"from_date": report["from_date"],
+                       "accounts_found": report["accounts_found"],
+                       "errors": report["errors"]})
     db.commit()
     return report
 

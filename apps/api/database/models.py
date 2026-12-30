@@ -1141,6 +1141,54 @@ class OFPendingTransaction(Base):
     mony_account = relationship("Account")
 
 
+class OFCardBill(Base):
+    """Credit-card bill (fatura) synced from the provider (Pluggy GET /bills).
+
+    One row per (linked account, provider bill id). ``due_date`` is the
+    bill's real due date as reported by the bank. ``window_start`` /
+    ``window_end`` are the first/last purchase dates the provider tagged
+    with this bill's id (``creditCardMetadata.billId``), expanded on every
+    sync from the raw transaction feed — including transactions that the
+    dedup engine skipped, so the window reflects the bank's own bill
+    assignment even for purchases Mony already had from another source.
+
+    The display-month resolver (utils/display_month) resolves a card
+    purchase from the bill that owns it — by stored bill id, or by the
+    purchase window — instead of a fixed closing-day profile, because
+    real invoice closings move month to month (e.g. Bradesco Visa closed
+    on the 27th in one cycle and the 29th in the next).
+    """
+
+    __tablename__ = "of_card_bills"
+
+    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id = Column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    linked_account_id = Column(PG_UUID(as_uuid=True), ForeignKey("of_linked_accounts.id", ondelete="CASCADE"), nullable=False)
+    mony_account_id = Column(PG_UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
+    external_bill_id = Column(String(200), nullable=False)
+    due_date = Column(Date, nullable=True)
+    total_amount = Column(Numeric(15, 2), nullable=True)
+    minimum_payment_amount = Column(Numeric(15, 2), nullable=True)
+    window_start = Column(Date, nullable=True)
+    window_end = Column(Date, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("linked_account_id", "external_bill_id", name="uq_of_card_bills_linked_bill"),
+        Index("idx_of_card_bills_user_account", "user_id", "mony_account_id"),
+    )
+
+    user = relationship("User")
+    linked_account = relationship("OFLinkedAccount")
+    mony_account = relationship("Account")
+
+    def __repr__(self):
+        return f"<OFCardBill {self.external_bill_id} due {self.due_date}>"
+
+
 class ValuerWatchlistItem(Base):
     """User-monitored B3/BDR/ETF tickers with target ceiling price alerts (EPIC-012)."""
 

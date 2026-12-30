@@ -16,11 +16,24 @@ reports":
   ``payment_method`` ``credit_card`` or unset — the PR #35 convention;
   Pix/boleto/debit/transfer rows sitting on a card account are NOT card
   charges):
-  - Sheet-originated rows (``sheet_mirror`` / ``spreadsheet``) keep their
-    stored ``statement_month``: the mirror already writes the sheet
-    month, which IS the due month. Recomputing from the purchase date
-    would shift them a second time (e.g. a January sheet row pushed
-    into February).
+  - Provider bill assignment wins over every heuristic (PR #40): when
+    the bank tagged the purchase with a bill id
+    (``creditCardMetadata.billId``, stored in ``origin_metadata``) and
+    that bill's real due date is known (Pluggy ``GET /bills``), the
+    purchase belongs to that bill's due month. When the purchase date
+    falls inside a known bill's purchase window for the account (the
+    first/last tagged purchase dates of each bill, frontiers between
+    consecutive bills), it belongs to that bill's due month too — this
+    is what places sheet-mirror rows, which carry no bill id, on their
+    real invoice. Real closings move month to month (Bradesco Visa
+    closed on the 27th in one cycle, the 29th in the next), so a fixed
+    closing-day profile misplaces boundary purchases; the bank's own
+    bill assignment does not.
+  - Sheet-originated rows (``sheet_mirror`` / ``spreadsheet``) outside
+    every known bill window keep their stored ``statement_month``: the
+    mirror already writes the sheet month, which IS the due month.
+    Recomputing from the purchase date would shift them a second time
+    (e.g. a January sheet row pushed into February).
   - All other sources (Open Finance approvals, manual entries) are
     computed from the card profile's closing/due days — the stored
     ``statement_month`` on those rows is the purchase month written at
@@ -41,12 +54,20 @@ from __future__ import annotations
 import calendar
 import re
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from database.models import Account, AccountType, CreditCard, Transaction, TransactionType
+from database.models import (
+    Account,
+    AccountType,
+    CreditCard,
+    OFCardBill,
+    OFPendingTransaction,
+    Transaction,
+    TransactionType,
+)
 
 _YM_RE = re.compile(r"^\d{4}-\d{2}$")
 
@@ -123,10 +144,17 @@ class DisplayMonthResolver:
         self,
         card_profiles: dict[UUID, tuple[int, int]],
         credit_card_account_ids: set[UUID],
+        bill_due_months: Optional[dict[tuple[UUID, str], str]] = None,
+        bill_windows: Optional[dict[UUID, list[tuple[date, date, str]]]] = None,
     ) -> None:
         # account_id -> (closing_day, due_day)
         self.card_profiles = card_profiles
         self.credit_card_account_ids = credit_card_account_ids
+        # (account_id, provider bill id) -> due month "YYYY-MM"
+        self.bill_due_months = bill_due_months or {}
+        # account_id -> [(window_start, window_end, due_ym)] sorted by
+        # window_end: the purchase window of each known bill.
+        self.bill_windows = bill_windows or {}
 
     @classmethod
     def from_db(cls, db: Session, user_id: UUID) -> "DisplayMonthResolver":
@@ -155,7 +183,117 @@ class DisplayMonthResolver:
             for card in cards:
                 if card.account_id is not None and card.closing_day and card.due_day:
                     profiles[card.account_id] = (int(card.closing_day), int(card.due_day))
-        return cls(profiles, cc_ids)
+        bill_due_months, bill_windows = cls._load_bills(db, user_id, cc_ids)
+        return cls(profiles, cc_ids, bill_due_months, bill_windows)
+
+    @staticmethod
+    def _load_bills(
+        db: Session, user_id: UUID, cc_ids: set[UUID]
+    ) -> tuple[dict[tuple[UUID, str], str], dict[UUID, list[tuple[date, date, str]]]]:
+        """Provider bills + purchase windows for the user's card accounts.
+
+        A bill is usable only when the provider reported its due date.
+        Windows start from the spans stored at sync time and are
+        expanded here with every bill-tagged transaction/pending in the
+        database, so a resolver built right after an approval already
+        sees the freshest tags.
+        """
+        bill_due_months: dict[tuple[UUID, str], str] = {}
+        bill_windows: dict[UUID, list[tuple[date, date, str]]] = {}
+        if not cc_ids:
+            return bill_due_months, bill_windows
+        bills = (
+            db.query(OFCardBill)
+            .filter(
+                OFCardBill.user_id == user_id,
+                OFCardBill.mony_account_id.in_(cc_ids),
+                OFCardBill.due_date.isnot(None),
+            )
+            .all()
+        )
+        spans: dict[tuple[UUID, str], list[Optional[date]]] = {}
+        for bill in bills:
+            key = (bill.mony_account_id, bill.external_bill_id)
+            bill_due_months[key] = bill.due_date.strftime("%Y-%m")
+            spans[key] = [bill.window_start, bill.window_end]
+
+        def _tag(account_id: Optional[UUID], meta: Any, when: Optional[date]) -> None:
+            if account_id is None or when is None or not isinstance(meta, dict):
+                return
+            bid = meta.get("bill_id")
+            if not bid:
+                return
+            span = spans.get((account_id, str(bid)))
+            if span is None:
+                return
+            if span[0] is None or when < span[0]:
+                span[0] = when
+            if span[1] is None or when > span[1]:
+                span[1] = when
+
+        tagged_txs = (
+            db.query(Transaction)
+            .filter(
+                Transaction.user_id == user_id,
+                Transaction.account_id.in_(cc_ids),
+                Transaction.deleted_at.is_(None),
+            )
+            .all()
+        )
+        for tx in tagged_txs:
+            _tag(tx.account_id, tx.origin_metadata, tx.transaction_date)
+        tagged_pendings = (
+            db.query(OFPendingTransaction)
+            .filter(
+                OFPendingTransaction.user_id == user_id,
+                OFPendingTransaction.mony_account_id.in_(cc_ids),
+            )
+            .all()
+        )
+        for pending in tagged_pendings:
+            _tag(pending.mony_account_id, pending.origin_metadata, pending.transaction_date)
+
+        for (account_id, _bid), (lo, hi) in spans.items():
+            if lo is None or hi is None:
+                continue
+            due_ym = bill_due_months[(account_id, _bid)]
+            bill_windows.setdefault(account_id, []).append((lo, hi, due_ym))
+        for account_id in bill_windows:
+            bill_windows[account_id].sort(key=lambda w: w[1])
+        return bill_due_months, bill_windows
+
+    def _bill_month(self, tx: Transaction) -> Optional[str]:
+        """Due month of the provider bill that owns this purchase.
+
+        Exact tag first (the bank assigned this very purchase to a
+        bill); then the purchase-window calendar: a date belongs to the
+        first bill whose window ends on/after it, provided it is not
+        before the earliest known window — dates in the gap between two
+        consecutive bills belong to the later bill (they were charged
+        after the earlier bill's last tagged purchase, i.e. after it
+        closed). Outside every known window: ``None`` (caller falls
+        back to the PR #39 rules).
+        """
+        meta = tx.origin_metadata
+        if isinstance(meta, dict):
+            bid = meta.get("bill_id")
+            if bid:
+                ym = self.bill_due_months.get((tx.account_id, str(bid)))
+                if ym is not None:
+                    return ym
+        spans = self.bill_windows.get(tx.account_id)
+        if not spans or tx.transaction_date is None:
+            return None
+        d = tx.transaction_date
+        prev_end: Optional[date] = None
+        for lo, hi, ym in spans:
+            if d > hi:
+                prev_end = hi
+                continue
+            if prev_end is None and d < lo:
+                return None  # before the earliest known bill window
+            return ym
+        return None
 
     def is_card_charge(self, tx: Transaction) -> bool:
         """True only for real credit-card purchases/charges (PR #35:
@@ -170,6 +308,9 @@ class DisplayMonthResolver:
 
     def display_month(self, tx: Transaction) -> str:
         if self.is_card_charge(tx):
+            bill_ym = self._bill_month(tx)
+            if bill_ym is not None:
+                return bill_ym
             if (tx.source or "") in SHEET_SOURCES:
                 # Born with the sheet (due) month already stored; never
                 # shift a sheet row a second time.
