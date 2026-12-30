@@ -8,8 +8,8 @@ Stores one row per provider bill (due date + purchase window derived
 from creditCardMetadata.billId tags) so the display-month resolver can
 assign a card purchase to the month its real invoice is due, instead of
 a fixed closing-day profile. Idempotent by inspection, same pattern as
-20261214_0015. Production also creates the table lazily via
-``Base.metadata.create_all`` (Vercel has no Alembic step).
+20261214_0015. Production (Vercel, no Alembic step) creates the table
+lazily via ``utils.display_month.ensure_card_bills_schema``.
 """
 
 from alembic import op

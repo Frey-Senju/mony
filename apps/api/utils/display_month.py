@@ -52,6 +52,7 @@ transactions are never edited.
 from __future__ import annotations
 
 import calendar
+import logging
 import re
 from datetime import date
 from typing import Any, Optional
@@ -69,7 +70,32 @@ from database.models import (
     TransactionType,
 )
 
+logger = logging.getLogger(__name__)
+
 _YM_RE = re.compile(r"^\d{4}-\d{2}$")
+
+_card_bills_schema_ensured = False
+
+
+def ensure_card_bills_schema() -> None:
+    """Create ``of_card_bills`` if missing (idempotent, additive).
+
+    Production (Vercel serverless) has no automatic Alembic step, so —
+    like the agent API's ``ensure_agent_schema`` and the investments
+    sync-state ensure — the table is created lazily on first use, on
+    its own engine connection, so a DDL failure can never poison the
+    caller's request transaction.
+    """
+    global _card_bills_schema_ensured
+    if _card_bills_schema_ensured:
+        return
+    try:
+        from database.base import engine
+
+        OFCardBill.__table__.create(bind=engine, checkfirst=True)
+    except Exception:  # noqa: BLE001 — resolver must proceed; bills stay unknown
+        logger.exception("Failed to ensure of_card_bills table")
+    _card_bills_schema_ensured = True
 
 # Sources whose rows are born with the spreadsheet month (due-month
 # criterion) already stored in statement_month.
@@ -202,6 +228,20 @@ class DisplayMonthResolver:
         bill_windows: dict[UUID, list[tuple[date, date, str]]] = {}
         if not cc_ids:
             return bill_due_months, bill_windows
+        try:
+            return DisplayMonthResolver._load_bills_inner(db, user_id, cc_ids)
+        except Exception:  # noqa: BLE001 — bills are an enhancement; any
+            # failure must degrade to the PR #39 rules, never break a report.
+            logger.exception("Failed to load card bills for display-month resolver")
+            return {}, {}
+
+    @staticmethod
+    def _load_bills_inner(
+        db: Session, user_id: UUID, cc_ids: set[UUID]
+    ) -> tuple[dict[tuple[UUID, str], str], dict[UUID, list[tuple[date, date, str]]]]:
+        bill_due_months: dict[tuple[UUID, str], str] = {}
+        bill_windows: dict[UUID, list[tuple[date, date, str]]] = {}
+        ensure_card_bills_schema()
         bills = (
             db.query(OFCardBill)
             .filter(
