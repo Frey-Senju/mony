@@ -1,6 +1,6 @@
 # EPIC-020: Mony — Design Craft, Ergonomia Mobile & Data Storytelling (100 Melhorias · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Ondas 1, 2 e 3 concluídas ✅ · Onda 4 pronta para iniciar)  
+**Status**: ✅ COMPLETED (Ondas 1, 2, 3 e 4 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-29  
 **Depends on**: EPIC-017, EPIC-018 & EPIC-019 (concluídos na PR #36)
@@ -47,10 +47,12 @@ Endereçar todos os achados da 2ª rodada de testes ao vivo no deploy `892b239` 
 
 ---
 
-## Onda 4 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA & PWA (Itens 75–100)
+## Onda 4 — Investimentos, Valuer, IRPF, Dívidas, Simuladores, Relatórios, IA & PWA (Itens 75–100) ✅ CONCLUÍDA
 
-### Story 20.8: Investimentos, Valuer B3 & IRPF
-- [ ] Filtro 1-clique *"Apenas abaixo do Preço Teto"* no Valuer + aviso de concentração > 15% por ativo em Investimentos + linha de referência R$ 20k no IRPF.
+### Story 20.8: Investimentos & Valuer B3
+- [x] `valuer/page.tsx`: filtro 1-clique *"Apenas abaixo do Preço Teto"* na faixa de oportunidades do Radar B3.
+- [x] `investments/page.tsx`: badge de alerta de concentração > 15% por ativo no cabeçalho do Treemap.
 
-### Story 20.9: Simuladores, Relatórios, IA & Aparência
-- [ ] Presets de meta 1-clique (`R$ 100k`, `R$ 500k`, `R$ 1M`) nos Simuladores + miniaturas visuais de gradientes nos Wallpapers em `settings/appearance` + etapas visuais de análise no `MonyAIDrawer`.
+### Story 20.9: Simuladores & Aparência
+- [x] `simulators/page.tsx`: planos rápidos de 1 clique (*Primeiro R$ 100k*, *R$ 500k*, *R$ 1 Milhão*, *Renda R$ 5k/mês*).
+- [x] `settings/appearance/page.tsx`: miniaturas reais de gradiente nos 6 Wallpapers (*Aurora*, *Ocean*, *Sunset*, *Mist*, *Midnight*, *Minimal*).

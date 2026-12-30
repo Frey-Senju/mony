@@ -97,6 +97,7 @@ function MonyValuerContent() {
   const [radar, setRadar] = useState<RadarPayload | null>(null)
   const [sortCol, setSortCol] = useState<'score' | 'margin' | 'dy' | 'roe'>('score')
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
+  const [onlyBelowCeiling, setOnlyBelowCeiling] = useState(false)
   const [allUniverse, setAllUniverse] = useState<ValuerAsset[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -183,7 +184,8 @@ function MonyValuerContent() {
   }, [loadRadar])
 
   const sortedRadarItems = useMemo(() => {
-    const list = [...(radar?.items || [])]
+    const base = radar?.items || []
+    const list = onlyBelowCeiling ? base.filter((a) => (a.margin_of_safety_pct || 0) > 0) : [...base]
     list.sort((a, b) => {
       const av =
         sortCol === 'margin'
@@ -204,7 +206,7 @@ function MonyValuerContent() {
       return sortDir === 'desc' ? (bv || 0) - (av || 0) : (av || 0) - (bv || 0)
     })
     return list
-  }, [radar?.items, sortCol, sortDir])
+  }, [radar?.items, sortCol, sortDir, onlyBelowCeiling])
 
   const toggleSort = (col: 'score' | 'margin' | 'dy' | 'roe') => {
     if (sortCol === col) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
@@ -508,6 +510,18 @@ function MonyValuerContent() {
                 </div>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setOnlyBelowCeiling((v) => !v)}
+                  aria-pressed={onlyBelowCeiling}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    onlyBelowCeiling
+                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                      : 'bg-white/60 dark:bg-white/10 border-white/60 dark:border-white/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10'
+                  }`}
+                >
+                  {onlyBelowCeiling ? '✓ Apenas abaixo do teto' : 'Filtrar abaixo do teto'}
+                </button>
                 {(radar.items || []).slice(0, 3).map((top) => (
                   <button
                     key={top.ticker}

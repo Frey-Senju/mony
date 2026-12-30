@@ -219,22 +219,37 @@ function AppearanceStudio() {
               Fundo fluido (Ambient Canvas)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {WALLPAPER_PRESETS.map((wp) => (
-                <button
-                  key={wp.id}
-                  type="button"
-                  onClick={() => updateSettings({ wallpaper: wp.id })}
-                  aria-pressed={settings.wallpaper === wp.id}
-                  className={`p-2.5 rounded-xl border text-left transition-all ${
-                    settings.wallpaper === wp.id
-                      ? 'liquid-nav-active'
-                      : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10'
-                  }`}
-                >
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white">{wp.label}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{wp.description}</p>
-                </button>
-              ))}
+              {WALLPAPER_PRESETS.map((wp) => {
+                const swatches: Record<string, string> = {
+                  aurora: 'linear-gradient(135deg, #3b82f6 0%, #a855f7 50%, #10b981 100%)',
+                  ocean: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 52%, #10b981 100%)',
+                  sunset: 'linear-gradient(135deg, #f97316 0%, #ec4899 52%, #8b5cf6 100%)',
+                  mist: 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 55%, #64748b 100%)',
+                  midnight: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #312e81 100%)',
+                  minimal: 'linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)',
+                }
+                return (
+                  <button
+                    key={wp.id}
+                    type="button"
+                    onClick={() => updateSettings({ wallpaper: wp.id })}
+                    aria-pressed={settings.wallpaper === wp.id}
+                    className={`p-2.5 rounded-xl border text-left transition-all space-y-1.5 ${
+                      settings.wallpaper === wp.id
+                        ? 'liquid-nav-active'
+                        : 'bg-white/40 dark:bg-white/5 border-white/50 dark:border-white/10 hover:bg-white/65 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-5 w-full rounded-lg border border-white/40 shadow-inner"
+                      style={{ background: swatches[wp.id] || swatches.aurora }}
+                    />
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">{wp.label}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{wp.description}</p>
+                  </button>
+                )
+              })}
             </div>
           </div>
         </section>

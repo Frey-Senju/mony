@@ -1044,6 +1044,31 @@ function SimulatorsContent() {
               </div>
             </div>
 
+            {/* EPIC-020 Wave 4: 1-Click Goal Plan Presets */}
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+              <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1">Planos rápidos:</span>
+              {[
+                { label: '🎯 Primeiro R$ 100k', cap: 5000, rate: 1.0, pmt: 1200, yrs: 5 },
+                { label: '🚀 R$ 500k em 10 anos', cap: 15000, rate: 1.05, pmt: 2000, yrs: 10 },
+                { label: '💎 R$ 1 Milhão', cap: 25000, rate: 1.1, pmt: 2500, yrs: 13 },
+                { label: '🏝️ Renda R$ 5k/mês', cap: 30000, rate: 1.0, pmt: 3000, yrs: 11 },
+              ].map((g) => (
+                <button
+                  key={g.label}
+                  type="button"
+                  onClick={() => {
+                    setInitialCapital(g.cap)
+                    setMonthlyRatePct(g.rate)
+                    setMonthlyContribution(g.pmt)
+                    setInvestYears(g.yrs)
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 border border-white/60 dark:border-white/15 text-slate-700 dark:text-slate-200 font-semibold hover:bg-white/85 dark:hover:bg-white/15 transition"
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <label className="space-y-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Capital Inicial (R$)</span>

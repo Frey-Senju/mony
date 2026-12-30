@@ -838,9 +838,23 @@ function InvestmentsContent() {
                 Clique em qualquer bloco para abrir o Raio-X fundamentalista no Valuer
               </p>
             </div>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              {portfolio.assets.length} ativo(s)
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {(() => {
+                const highConc = portfolio.assets.filter((a) => (a.portfolio_pct || 0) > 15)
+                if (highConc.length === 0) return null
+                return (
+                  <span
+                    title={`Ativos acima de 15% da carteira: ${highConc.map((a) => `${a.ticker} (${a.portfolio_pct.toFixed(1)}%)`).join(', ')}`}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                  >
+                    ⚠ {highConc.length} ativo(s) &gt; 15% da carteira
+                  </span>
+                )
+              })()}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {portfolio.assets.length} ativo(s)
+              </span>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {[...portfolio.assets]
