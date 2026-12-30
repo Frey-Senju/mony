@@ -1,6 +1,6 @@
 # EPIC-021: Mony — Bug-Fix Total: Modo Claro, Modo Escuro, Código & UX (100 Correções · Ondas 1–4)
 
-**Status**: 🚧 IN PROGRESS (Onda 1 concluída)  
+**Status**: 🚧 IN PROGRESS (Ondas 1–2 concluídas)  
 **Priority**: P0  
 **Created**: 2026-12-30  
 **Branch**: `fix/epic-021-light-dark-code-ux-bugfixes`
@@ -29,13 +29,13 @@ Corrigir todos os 100 bugs e falhas de contraste (Light & Dark Mode), acessibili
 
 ---
 
-## Onda 2 — Bugs de Código, Modais, Privacidade & Acessibilidade (Itens 36–60)
+## Onda 2 — Bugs de Código, Modais, Privacidade & Acessibilidade (Itens 36–60) ✅
 
 ### Story 21.4: Botões, Modais, `window.prompt` & `money-value`
-- [ ] Substituir `window.prompt()` em `VoiceQuickEntryButton.tsx` por popover Liquid Glass inline.
-- [ ] Adicionar `type="button"` explícito nos botões não-submit de `TransferAndReconcileModals`, `AISuggestionsBanner`, `BudgetFormModal`, `GoalFormModal` e `dashboard/page.tsx`.
-- [ ] Adicionar `money-value` em valores monetários desprotegidos de `simulators/page.tsx`, `cashflow/page.tsx`, `SinacorNoteImporterModal.tsx` e `InvestmentsProPanels.tsx`.
-- [ ] Padronizar `BudgetFormModal`, `GoalFormModal`, `DepositModal` e `disconnect-modal` com `.glass-modal`, `Escape` e `aria-label` nos botões de fechar.
+- [x] Substituir `window.prompt()` em `VoiceQuickEntryButton.tsx` por modal Liquid Glass inline com chips de exemplo e suporte a `Escape`.
+- [x] Adicionar `type="button"` explícito em todos os botões não-submit restantes (`institution-card.tsx`, `linked-account-card.tsx`, `BudgetFormModal.tsx`, `GoalFormModal.tsx`, `disconnect-modal.tsx`).
+- [x] Adicionar `money-value` em valores monetários desprotegidos de `simulators/page.tsx`, `cashflow/page.tsx`, `SinacorNoteImporterModal.tsx` e `InvestmentsProPanels.tsx`.
+- [x] Padronizar `BudgetFormModal`, `GoalFormModal`, `DepositModal`, `disconnect-modal` e `TransferAndReconcileModals` com `.glass-modal`, `Escape` e `aria-label` nos botões de fechar.
 
 ---
 

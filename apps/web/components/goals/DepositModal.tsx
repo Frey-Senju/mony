@@ -23,6 +23,15 @@ export function DepositModal({ open, goal, onClose, onSubmit }: DepositModalProp
     setError(null)
   }, [open])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open || !goal) return null
 
   const remaining = Math.max(0, Number(goal.remaining_amount) || 0)

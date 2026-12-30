@@ -30,6 +30,7 @@ export function InstitutionCard({ institution, onConnect, loading }: Institution
         <span className="font-medium text-slate-800 dark:text-slate-200">{institution.name}</span>
       </div>
       <button
+        type="button"
         onClick={() => onConnect(institution)}
         disabled={loading}
         className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

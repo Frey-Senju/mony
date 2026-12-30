@@ -441,10 +441,10 @@ function CashflowContent() {
             <Clock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
           </div>
           <div>
-            <p className="text-2xl font-bold text-slate-900 dark:text-white">
+            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums money-value">
               {brl(realHourValue)}<span className="text-xs font-medium text-slate-500">/h real</span>
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 money-value">
               Na teoria ({brl(baseSalary)} ÷ {workHours}h): <strong>{brl(theoryHourValue)}/h</strong>
             </p>
           </div>
@@ -764,27 +764,27 @@ function CashflowContent() {
               <tfoot className="bg-white/55 dark:bg-white/10 font-bold border-t-2 border-white/60 dark:border-white/15">
                 <tr>
                   <td className="px-4 py-2.5 text-slate-900 dark:text-white">Média</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{brl(stats.avg_income)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400">{brl(stats.avg_expenses)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400 money-value">{brl(stats.avg_income)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400 money-value">{brl(stats.avg_expenses)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{pct(stats.avg_expense_ratio_pct)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{brl(stats.avg_net)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums money-value">{brl(stats.avg_net)}</td>
                   <td className="px-4 py-2.5 text-right">—</td>
                 </tr>
                 <tr>
                   <td className="px-4 py-2.5 text-slate-900 dark:text-white">Mediana</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{brl(stats.median_income)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400">{brl(stats.median_expenses)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400 money-value">{brl(stats.median_income)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400 money-value">{brl(stats.median_expenses)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{pct(stats.median_expense_ratio_pct)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{brl(stats.median_net)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums money-value">{brl(stats.median_net)}</td>
                   <td className="px-4 py-2.5 text-right">—</td>
                 </tr>
                 <tr className="text-base">
                   <td className="px-4 py-3 text-slate-900 dark:text-white">Total Anual</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{brl(stats.total_income)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-rose-600 dark:text-rose-400">{brl(stats.total_expenses)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400 money-value">{brl(stats.total_income)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-rose-600 dark:text-rose-400 money-value">{brl(stats.total_expenses)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{pct(stats.total_expense_ratio_pct)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{brl(stats.total_net)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{brl(stats.total_net)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums money-value">{brl(stats.total_net)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums money-value">{brl(stats.total_net)}</td>
                 </tr>
               </tfoot>
             )}

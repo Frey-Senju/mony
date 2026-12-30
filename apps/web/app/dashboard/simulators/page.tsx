@@ -456,17 +456,17 @@ function SimulatorsContent() {
 
             <div className="glass-card p-4">
               <p className="text-xs text-slate-500 dark:text-slate-400">Variável + Bônus</p>
-              <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+              <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 tabular-nums money-value">
                 {brl(salaryResult.variableEndOfMonth)}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                DSR Comissões: <strong>{brl(salaryResult.dsrAmount)}</strong>
+                DSR Comissões: <strong className="money-value">{brl(salaryResult.dsrAmount)}</strong>
               </p>
             </div>
 
             <div className="glass-card p-4">
               <p className="text-xs text-slate-500 dark:text-slate-400">Salário Bruto Total</p>
-              <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+              <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums money-value">
                 {brl(salaryResult.grossSalary)}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
@@ -476,7 +476,7 @@ function SimulatorsContent() {
 
             <div className="glass-card p-4">
               <p className="text-xs text-slate-500 dark:text-slate-400">Total de Descontos</p>
-              <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">
+              <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 tabular-nums money-value">
                 - {brl(salaryResult.totalDiscounts)}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
@@ -489,7 +489,7 @@ function SimulatorsContent() {
               style={{ borderColor: 'var(--accent)' }}
             >
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Salário Líquido Total</p>
-              <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+              <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums money-value">
                 {brl(salaryResult.netSalary)}
               </p>
               <button
@@ -1186,7 +1186,7 @@ function SimulatorsContent() {
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Patrimônio Final ({investYears}º Ano)
               </p>
-              <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+              <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums money-value">
                 {brl(investResult.finalBalance)}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
@@ -1195,16 +1195,16 @@ function SimulatorsContent() {
             </div>
             <div className="glass-card p-5">
               <p className="text-xs text-slate-500 dark:text-slate-400">Total Aportado (do seu bolso)</p>
-              <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+              <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums money-value">
                 {brl(investResult.totalInvested)}
               </p>
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11px] text-slate-500 mt-1 money-value">
                 Inicial {brl(initialCapital)} + {investYears * 12}× {brl(monthlyContribution)}
               </p>
             </div>
             <div className="glass-card p-5">
               <p className="text-xs text-slate-500 dark:text-slate-400">Lucro em Juros Compostos</p>
-              <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+              <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 tabular-nums money-value">
                 {brl(investResult.totalInterest)}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
@@ -1218,7 +1218,7 @@ function SimulatorsContent() {
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 Renda Passiva no {investYears}º Ano
               </p>
-              <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">
+              <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1 tabular-nums money-value">
                 {brl(investResult.estimatedMonthlyPassiveIncome)}
                 <span className="text-xs font-normal text-slate-500">/mês</span>
               </p>

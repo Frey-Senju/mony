@@ -54,6 +54,15 @@ export function AccountTransferModal({
     setErr(null)
   }, [open, initialFromId, accounts])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, saving, onClose])
+
   if (!open) return null
 
   const fromAcc = accounts.find((a) => a.id === fromId)
@@ -329,6 +338,15 @@ export function AccountReconcileModal({
     setDescription('Ajuste de conciliação de saldo')
     setErr(null)
   }, [account])
+
+  useEffect(() => {
+    if (!account) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [account, saving, onClose])
 
   if (!account) return null
 
