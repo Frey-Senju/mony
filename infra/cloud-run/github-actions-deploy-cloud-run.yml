@@ -1,0 +1,196 @@
+name: Deploy to Google Cloud Run (us-east1 Free Tier)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "packages/shared/**"
+      - "infra/cloud-run/cloudbuild.web.yaml"
+      - ".github/workflows/deploy-cloud-run.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which Cloud Run service(s) to deploy"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - api
+          - web
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-run-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect-changes:
+    name: Detect Changed Services
+    # Safe guard: skips cleanly until GCP_PROJECT_ID repository variable is configured
+    if: ${{ vars.GCP_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != '' && vars.GCP_DEPLOYER_SA != '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      deploy_api: ${{ steps.filter.outputs.deploy_api }}
+      deploy_web: ${{ steps.filter.outputs.deploy_web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ github.event.inputs.target }}"
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "api" ]; then
+              echo "deploy_api=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "deploy_api=false" >> "$GITHUB_OUTPUT"
+            fi
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "web" ]; then
+              echo "deploy_web=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "deploy_web=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only HEAD~1 HEAD || true)"
+          if echo "$CHANGED" | grep -qE '^apps/api/'; then
+            echo "deploy_api=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_api=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^(apps/web/|packages/shared/|infra/cloud-run/cloudbuild\.web\.yaml)'; then
+            echo "deploy_web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_web=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-api:
+    name: Deploy mony-api (Cloud Run)
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.deploy_api == 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build & push mony-api image
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          AR_REPO="${{ vars.GCP_AR_REPO || 'mony' }}"
+          IMAGE="${REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${AR_REPO}/mony-api:${GITHUB_SHA::12}"
+          docker build -f apps/api/Dockerfile -t "$IMAGE" apps/api
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - id: deploy
+        name: Deploy mony-api to Cloud Run (Free Tier guardrails)
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          gcloud run deploy mony-api \
+            --image="${IMAGE}" \
+            --region="${REGION}" \
+            --platform=managed \
+            --service-account="mony-api-sa@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --allow-unauthenticated \
+            --port=8080 \
+            --cpu=1 \
+            --memory=1Gi \
+            --concurrency=80 \
+            --timeout=300 \
+            --min-instances=0 \
+            --max-instances=2 \
+            --cpu-throttling \
+            --project="${{ vars.GCP_PROJECT_ID }}" --quiet
+
+          URL="$(gcloud run services describe mony-api --region="${REGION}" --format='value(status.url)' --project="${{ vars.GCP_PROJECT_ID }}" --quiet)"
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test mony-api /health
+        run: |
+          curl -fsSL --retry 3 --retry-delay 3 "${{ steps.deploy.outputs.url }}/health" | grep -q '"healthy"'
+
+  deploy-web:
+    name: Deploy mony-web (Cloud Run)
+    needs: [detect-changes, deploy-api]
+    if: ${{ always() && needs.detect-changes.outputs.deploy_web == 'true' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Resolve mony-api URL & configure Docker
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          API_URL="${{ needs.deploy-api.outputs.api_url }}"
+          if [ -z "$API_URL" ]; then
+            API_URL="$(gcloud run services describe mony-api --region="${REGION}" --format='value(status.url)' --project="${{ vars.GCP_PROJECT_ID }}" --quiet)"
+          fi
+          echo "API_URL=${API_URL}" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build & push mony-web image
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          AR_REPO="${{ vars.GCP_AR_REPO || 'mony' }}"
+          IMAGE="${REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${AR_REPO}/mony-web:${GITHUB_SHA::12}"
+          docker build \
+            -f apps/web/Dockerfile \
+            --build-arg "NEXT_PUBLIC_API_URL=${API_URL}" \
+            -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - id: deploy
+        name: Deploy mony-web to Cloud Run (Free Tier guardrails)
+        run: |
+          REGION="${{ vars.GCP_REGION || 'us-east1' }}"
+          gcloud run deploy mony-web \
+            --image="${IMAGE}" \
+            --region="${REGION}" \
+            --platform=managed \
+            --service-account="mony-web-sa@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --allow-unauthenticated \
+            --port=8080 \
+            --cpu=1 \
+            --memory=512Mi \
+            --concurrency=80 \
+            --timeout=60 \
+            --min-instances=0 \
+            --max-instances=2 \
+            --cpu-throttling \
+            --set-env-vars="NEXT_PUBLIC_API_URL=${API_URL}" \
+            --project="${{ vars.GCP_PROJECT_ID }}" --quiet
+
+          URL="$(gcloud run services describe mony-web --region="${REGION}" --format='value(status.url)' --project="${{ vars.GCP_PROJECT_ID }}" --quiet)"
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test mony-web /api/health
+        run: |
+          curl -fsSL --retry 3 --retry-delay 3 "${{ steps.deploy.outputs.url }}/api/health" | grep -q '"ok"'

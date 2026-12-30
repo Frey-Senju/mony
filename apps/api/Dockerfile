@@ -1,27 +1,39 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1.7
+# Production Dockerfile for Mony FastAPI backend (Cloud Run ready)
+# Build from the repository root or apps/api:
+#   docker build -f apps/api/Dockerfile -t mony-api apps/api
+
+FROM python:3.12-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc \
-    postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy requirements and install dependencies
-COPY requirements.txt .
+# Install runtime deps in a dedicated venv for smaller, cleaner image
+FROM base AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+  && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
-COPY . .
+# Minimal non-root runner
+FROM base AS runner
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system --gid 1001 appgroup \
+  && useradd --system --uid 1001 --gid appgroup --create-home appuser
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
-ENV PORT=8000
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
-# Expose port
-EXPOSE 8000
+COPY --chown=appuser:appgroup . /app
 
-# start.sh: runs alembic upgrade head then starts uvicorn
-RUN chmod +x start.sh
-CMD ["./start.sh"]
+USER appuser
+ENV PORT=8080
+EXPOSE 8080
+
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080} --workers ${UVICORN_WORKERS:-1} --proxy-headers --forwarded-allow-ips='*'"]

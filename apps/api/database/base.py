@@ -5,7 +5,7 @@ Database configuration and session management for Mony API.
 import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, QueuePool
 
 from .models import Base
 
@@ -18,14 +18,26 @@ if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 DB_SCHEMA = os.environ.get("DB_SCHEMA", "").strip()
+DB_POOL_MODE = os.environ.get("DB_POOL_MODE", "null").strip().lower()
 
-# Create engine (NullPool is ideal for serverless Vercel + Supabase Supavisor)
-engine = create_engine(
-    DATABASE_URL,
-    echo=False,
-    pool_pre_ping=True,
-    poolclass=NullPool,
-)
+# Create engine (NullPool default is ideal for serverless / Cloud Run scale-to-zero + Supabase Supavisor;
+# set DB_POOL_MODE=queue for persistent warm containers if desired).
+if DB_POOL_MODE == "queue" and DATABASE_URL.startswith("postgresql"):
+    engine = create_engine(
+        DATABASE_URL,
+        echo=False,
+        pool_pre_ping=True,
+        poolclass=QueuePool,
+        pool_size=int(os.environ.get("DB_POOL_SIZE", "5")),
+        max_overflow=int(os.environ.get("DB_MAX_OVERFLOW", "5")),
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        echo=False,
+        pool_pre_ping=True,
+        poolclass=NullPool,
+    )
 
 # Enforce isolated Postgres schema when DB_SCHEMA is configured (e.g. DB_SCHEMA=mony)
 if DB_SCHEMA and DATABASE_URL.startswith("postgresql"):

@@ -1,0 +1,35 @@
+# Git & IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Node / Next.js artifacts
+node_modules
+**/node_modules
+**/.next
+**/out
+**/coverage
+**/playwright-report
+**/test-results
+
+# Python artifacts
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.mypy_cache
+**/.venv
+**/venv
+
+# Local env files & secrets (never bake into images)
+.env
+.env.*
+**/.env
+**/.env.*
+!apps/web/.env.production
+
+# Docs & non-runtime files
+docs
+*.md
+*.log
