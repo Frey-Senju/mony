@@ -35,6 +35,7 @@ from database.models import (
     ConsentStatus,
     CreditCard,
     LinkedAccountSyncStatus,
+    OFCardBill,
     OFConsent,
     OFInstitution,
     OFLinkedAccount,
@@ -58,6 +59,7 @@ from services.dedup_engine import (
 from services.pluggy_client import (
     create_connect_token,
     fetch_pluggy_accounts,
+    fetch_pluggy_bills,
     fetch_pluggy_connectors,
     fetch_pluggy_item,
     fetch_pluggy_transactions,
@@ -153,6 +155,11 @@ def _parse_pluggy_tx(raw_tx: dict[str, Any], is_credit_card: bool) -> Optional[d
         stmt_month = str(bill_id)
     else:
         stmt_month = tx_date.strftime("%Y-%m")
+    # The real provider bill id is a UUID on Open Finance connectors
+    # (only the sandbox uses "YYYY-MM"). Persist it verbatim: it is the
+    # bank's own assignment of this purchase to an invoice, and the
+    # display-month resolver trusts it over any closing-day profile.
+    bill_id_str = str(bill_id) if bill_id else None
 
     merchant = None
     m_obj = raw_tx.get("merchant")
@@ -170,6 +177,7 @@ def _parse_pluggy_tx(raw_tx: dict[str, Any], is_credit_card: bool) -> Optional[d
         "merchant_name": str(merchant)[:255] if merchant else None,
         "transaction_date": tx_date,
         "statement_month": stmt_month,
+        "bill_id": bill_id_str,
         "payment_method": _map_pluggy_payment_method(raw_tx, is_credit_card),
         "installment_number": int(inst_num) if inst_num else None,
         "installment_total": int(inst_tot) if inst_tot else None,
@@ -309,6 +317,174 @@ async def _refresh_mony_account_balance(
     return True
 
 
+def _parse_bill_date(raw: Any) -> Optional[date]:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(str(raw)[:10])
+    except ValueError:
+        return None
+
+
+def _parse_bill_amount(raw: Any) -> Optional[Decimal]:
+    if raw is None:
+        return None
+    try:
+        return Decimal(f"{float(raw):.2f}")
+    except (TypeError, ValueError):
+        return None
+
+
+async def _sync_pluggy_card_bills(
+    db: Session,
+    *,
+    linked: OFLinkedAccount,
+    mony_account: Account,
+    pluggy_account_id: str,
+    parsed: list[dict[str, Any]],
+) -> int:
+    """Upsert the account's card bills (Pluggy GET /bills) and their
+    purchase windows.
+
+    Windows come from THIS raw fetch's billId tags — deliberately not
+    from stored Mony rows — so purchases the dedup engine skipped
+    (already mirrored from the spreadsheet, already rejected, …) still
+    evidence which bill the bank put them on. Windows only ever expand.
+    Bills seen only through transaction tags (the provider's /bills can
+    lag the open bill) are recorded too, with ``due_date`` left empty
+    until /bills reports them; the resolver ignores those until then.
+    """
+    raw_bills = await fetch_pluggy_bills(pluggy_account_id)
+
+    tag_dates: dict[str, list[date]] = {}
+    for item in parsed:
+        bid = item.get("bill_id")
+        if bid:
+            tag_dates.setdefault(str(bid), []).append(item["transaction_date"])
+
+    existing = {
+        b.external_bill_id: b
+        for b in db.query(OFCardBill)
+        .filter(OFCardBill.linked_account_id == linked.id)
+        .all()
+    }
+
+    def _apply_window(row: OFCardBill, bid: str) -> None:
+        dates = tag_dates.get(bid)
+        if not dates:
+            return
+        lo, hi = min(dates), max(dates)
+        if row.window_start is None or lo < row.window_start:
+            row.window_start = lo
+        if row.window_end is None or hi > row.window_end:
+            row.window_end = hi
+
+    seen: set[str] = set()
+    for raw in raw_bills:
+        bid = str(raw.get("id") or "")
+        if not bid:
+            continue
+        seen.add(bid)
+        row = existing.get(bid)
+        if row is None:
+            row = OFCardBill(
+                id=uuid4(),
+                user_id=linked.user_id,
+                linked_account_id=linked.id,
+                mony_account_id=mony_account.id,
+                external_bill_id=bid,
+            )
+            db.add(row)
+            existing[bid] = row
+        due = _parse_bill_date(raw.get("dueDate"))
+        if due is not None:
+            row.due_date = due
+        total = _parse_bill_amount(raw.get("totalAmount"))
+        if total is not None:
+            row.total_amount = total
+        minimum = _parse_bill_amount(raw.get("minimumPaymentAmount"))
+        if minimum is not None:
+            row.minimum_payment_amount = minimum
+        _apply_window(row, bid)
+
+    for bid in tag_dates:
+        if bid in seen:
+            continue
+        row = existing.get(bid)
+        if row is None:
+            row = OFCardBill(
+                id=uuid4(),
+                user_id=linked.user_id,
+                linked_account_id=linked.id,
+                mony_account_id=mony_account.id,
+                external_bill_id=bid,
+            )
+            db.add(row)
+            existing[bid] = row
+        _apply_window(row, bid)
+
+    db.flush()
+    return len(existing)
+
+
+def _enrich_bill_ids(
+    db: Session,
+    *,
+    uid: UUID,
+    mony_account_id: UUID,
+    parsed: list[dict[str, Any]],
+) -> int:
+    """Backfill ``bill_id`` into stored pendings/transactions of this
+    account, matched by provider ``external_id``.
+
+    Every sync re-fetches recent transactions; rows stored before the
+    billId existed (or approved from pendings staged without it) gain
+    the tag here, so the display-month resolver can place them on their
+    real invoice without a separate migration pass.
+    """
+    by_ext = {
+        item["external_id"]: str(item["bill_id"])
+        for item in parsed
+        if item.get("external_id") and item.get("bill_id")
+    }
+    if not by_ext:
+        return 0
+    changed = 0
+    pendings = (
+        db.query(OFPendingTransaction)
+        .filter(
+            OFPendingTransaction.user_id == uid,
+            OFPendingTransaction.mony_account_id == mony_account_id,
+            OFPendingTransaction.external_id.in_(list(by_ext)),
+        )
+        .all()
+    )
+    for pending in pendings:
+        meta = dict(pending.origin_metadata or {})
+        if meta.get("bill_id") != by_ext[pending.external_id]:
+            meta["bill_id"] = by_ext[pending.external_id]
+            pending.origin_metadata = meta
+            changed += 1
+    txs = (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == uid,
+            Transaction.account_id == mony_account_id,
+            Transaction.source == TransactionSource.OPEN_FINANCE.value,
+            Transaction.external_id.in_(list(by_ext)),
+        )
+        .all()
+    )
+    for tx in txs:
+        meta = dict(tx.origin_metadata or {})
+        if meta.get("bill_id") != by_ext[tx.external_id]:
+            meta["bill_id"] = by_ext[tx.external_id]
+            tx.origin_metadata = meta
+            changed += 1
+    db.flush()
+    return changed
+
+
 async def _sync_pluggy_account_txs(
     db: Session,
     *,
@@ -322,6 +498,30 @@ async def _sync_pluggy_account_txs(
     """Fetch Pluggy transactions for one account and persist through 3-layer deduplication."""
     raw_txs = await fetch_pluggy_transactions(pluggy_account_id, from_date=from_date)
     parsed = [p for raw in raw_txs if (p := _parse_pluggy_tx(raw, is_credit_card)) is not None]
+
+    # Card bills + billId backfill (best-effort: a bills failure must
+    # never break the transaction sync). Runs before the dedup loop so
+    # windows are built from the full raw fetch, including purchases
+    # the dedup below will skip.
+    bills_synced = 0
+    bill_ids_enriched = 0
+    if is_credit_card:
+        try:
+            bills_synced = await _sync_pluggy_card_bills(
+                db,
+                linked=linked,
+                mony_account=mony_account,
+                pluggy_account_id=pluggy_account_id,
+                parsed=parsed,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Pluggy bills sync failed for account %s: %s", str(pluggy_account_id)[-6:], exc)
+        try:
+            bill_ids_enriched = _enrich_bill_ids(
+                db, uid=uid, mony_account_id=mony_account.id, parsed=parsed
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("billId enrichment failed for account %s: %s", str(pluggy_account_id)[-6:], exc)
 
     categories = ensure_default_categories(db, uid)
     cat_names = [c.name for c in categories]
@@ -442,6 +642,7 @@ async def _sync_pluggy_account_txs(
             origin_metadata={
                 "provider": "pluggy",
                 "external_id": item["external_id"] or None,
+                "bill_id": item.get("bill_id"),
                 "dedup_hash": dhash,
                 "original_description": item["description"],
                 "original_amount": float(item["amount"]),
@@ -474,6 +675,8 @@ async def _sync_pluggy_account_txs(
         "inserted": inserted,
         "skipped_dedup": skipped_dedup,
         "reconciled": reconciled,
+        "bills_synced": bills_synced,
+        "bill_ids_enriched": bill_ids_enriched,
     }
 
 
